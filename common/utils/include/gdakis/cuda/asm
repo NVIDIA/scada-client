@@ -7,6 +7,9 @@
 #define GDAKIS_CUDA_ASM
 
 #include <gdakis/__utils_cuda_compat>
+#if __has_include(<cuda/std/type_traits>)
+#  include <cuda/std/type_traits>
+#endif
 #include <gdakis/__utils_version>
 
 // @file gdakis/cuda/asm

@@ -6,6 +6,11 @@
 #ifndef GDAKIS_ADSC_UTIL
 #define GDAKIS_ADSC_UTIL
 
+#if __has_include(<cuda/std/cstddef>)
+#  include <cuda/std/cstddef>
+#  include <cuda/std/cstdint>
+#  include <cuda/std/utility>
+#endif
 #include <gdakis/adsc/__adsc_cuda_compat>
 #include <gdakis/adsc/__adsc_version>
 #if defined(__CUDACC__)

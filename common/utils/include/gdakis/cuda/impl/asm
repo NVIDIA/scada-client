@@ -15,7 +15,7 @@ namespace detail {
 
 template<typename T>
 static inline __device__
-typename std::enable_if<sizeof(T) == 4, int>::type
+typename ::cuda::std::enable_if<sizeof(T) == 4, int>::type
 __bfind(const T & value) noexcept
 {
     int ret;
@@ -25,7 +25,7 @@ __bfind(const T & value) noexcept
 }
 
 template<typename T>
-static inline __device__ typename std::enable_if<sizeof(T) == 8, int>::type __bfind(const T & value) noexcept {
+static inline __device__ typename ::cuda::std::enable_if<sizeof(T) == 8, int>::type __bfind(const T & value) noexcept {
     int ret;
     unsigned long long v = *(reinterpret_cast<unsigned long long *>(const_cast<T *>(&value)));
     asm volatile("bfind.u64 %0, %1;" : "=r"(ret) : "l"(v));

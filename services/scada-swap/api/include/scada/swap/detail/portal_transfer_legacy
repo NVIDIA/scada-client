@@ -1,0 +1,140 @@
+/*
+ * SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+ * SPDX-License-Identifier: Apache-2.0
+ */
+#ifndef SCADA_SWAP_DETAIL_PORTAL_TRANSFER_LEGACY
+#define SCADA_SWAP_DETAIL_PORTAL_TRANSFER_LEGACY
+
+#if __has_include(<cerrno>)
+#  include <cerrno>
+#else
+#  if !defined(EIO)
+#    define EIO 5
+#  endif
+#  if !defined(EINVAL)
+#    define EINVAL 22
+#  endif
+#endif
+#if __has_include(<cuda/std/cstdint>)
+#  include <cuda/std/cstddef>
+#  include <cuda/std/cstdint>
+#  include <cuda/std/utility>
+#else
+#  include <cstddef>
+#  include <cstdint>
+#  include <utility>
+namespace cuda::std {
+using ::std::forward;
+using ::std::move;
+using ::std::size_t;
+using ::std::uint16_t;
+using ::std::uint64_t;
+}
+#endif
+#include <gdakis/atomic>
+#include <gdakis/thread>
+#include <scada/swap/types>
+
+SCADA_SWAP_SIMPLE_NS {
+namespace detail {
+
+enum class portal_transfer_direction {
+    get,
+    put
+};
+struct portal_transfer_outcome {
+    enum class phase {
+        pending,
+        complete,
+        failed
+    };
+    phase state;
+    int error;
+};
+
+// Non-owning transport view over resources retained by the legacy Portal handle.
+// Legacy completion status and autobatch buffer ownership are separate: the
+// autobatch implementation owns its publication/reuse protocol. This adapter
+// retires only the per-cache-line completion after the cache consumer is done.
+template<typename _Autobatch, typename _Pool, thread_scope _Scope, ::cuda::std::size_t _LineBytes,
+    ::cuda::std::size_t _Granularity>
+class portal_transfer_legacy {
+public:
+    __host__ __device__ portal_transfer_legacy(_Autobatch * batches, _Pool && pool) noexcept
+        : batches_(batches),
+          pool_(::cuda::std::move(pool)) {}
+
+    // A nonzero return proves no publication. Legacy push has no failure
+    // result; a future transport with uncertain publication must expose that
+    // separately and retain the request/backing instead of using this return.
+    __host__ __device__ int begin(portal_transfer_direction direction, unsigned line, ::cuda::std::uint16_t slab,
+        ::cuda::std::uint64_t byte_offset, ::cuda::std::uint64_t bytes) noexcept {
+        // These are internal cache-line operations. Preserve legacy wire units;
+        // SDK byte-range encoding belongs to its own transport implementation.
+        if (byte_offset % _LineBytes != 0 || bytes != _LineBytes)
+            return -EINVAL;
+        gdakis::atomic_ref<status_type, _Scope>(pool_.status()[line]).store(status_type::pending);
+        batches_->push([&](wqe_type & wqe) {
+            wqe.op_ = direction == portal_transfer_direction::get ? operation::get : operation::put;
+            wqe.data_.slab_id_ = slab;
+            wqe.data_.key_ = byte_offset / _LineBytes;
+            wqe.data_.n_elems_ = 1;
+            wqe.data_.io_id_ = pool_.id();
+            wqe.data_.io_offset_ = line;
+            wqe.data_.access_granularity_ = _Granularity;
+        });
+        return 0;
+    }
+
+    // Non-pending outcomes permit retirement and cache-line unlock/reuse.
+    // An SDK transport must additionally prove request-buffer release; an
+    // uncertain publication or ownership error is not such a terminal outcome.
+    __host__ __device__ portal_transfer_outcome poll(unsigned line) noexcept {
+        const auto value
+            = gdakis::atomic_ref<status_type, _Scope>(pool_.status()[line]).load(gdakis::memory_order_acquire);
+        if (value == status_type::pending)
+            return { portal_transfer_outcome::phase::pending, 0 };
+        if (value == status_type::ok)
+            return { portal_transfer_outcome::phase::complete, 0 };
+        return { portal_transfer_outcome::phase::failed, -EIO };
+    }
+
+    __host__ __device__ void retire(unsigned line) noexcept {
+        gdakis::atomic_ref<status_type, _Scope>(pool_.status()[line]).store(status_type::invalid);
+    }
+    // Synchronous completion releases operation ownership before returning.
+    // Legacy has no separate request lease here and historically leaves the
+    // terminal status observable. SDK implementations must retire their lease.
+    __host__ __device__ int transfer_sync(portal_transfer_direction direction, unsigned line,
+        ::cuda::std::uint16_t slab, ::cuda::std::uint64_t byte_offset, ::cuda::std::uint64_t bytes,
+        unsigned min_backoff, unsigned max_backoff) noexcept {
+        const auto submitted = begin(direction, line, slab, byte_offset, bytes);
+        if (submitted != 0)
+            return submitted;
+        unsigned backoff = min_backoff;
+        for (;;) {
+            const auto outcome = poll(line);
+            if (outcome.state != portal_transfer_outcome::phase::pending)
+                return outcome.error;
+            gdakis::this_thread::nanosleep(backoff);
+            if (backoff < max_backoff)
+                backoff *= 2;
+        }
+    }
+    __host__ __device__ auto * data() noexcept { return pool_.data(); }
+
+    // Legacy compatibility entry points, not part of the transport interface.
+    __host__ __device__ _Pool & legacy_pool() noexcept { return pool_; }
+    template<typename _Fn>
+    __host__ __device__ void legacy_push(_Fn && fn) noexcept {
+        batches_->push(::cuda::std::forward<_Fn>(fn));
+    }
+
+private:
+    _Autobatch * batches_;
+    _Pool pool_;
+};
+
+} // namespace detail
+}
+#endif

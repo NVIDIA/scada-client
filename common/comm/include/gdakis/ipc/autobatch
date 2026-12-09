@@ -6,15 +6,18 @@
 #ifndef GDAKIS_IPC_AUTOBATCH
 #define GDAKIS_IPC_AUTOBATCH
 
-#include <optional>
-
 #include <gdakis/atomic>
 #include <gdakis/autobatch>
 #include <gdakis/ipc/protocol>
-#include <gdakis/ipc/shmem>
 #include <gdakis/none>
-#include <gdakis/umem/mem>
-#include <psa/result>
+#include <gdakis/umem/cuda>
+#if !defined(__CUDACC_RTC__)
+#  include <optional>
+
+#  include <gdakis/ipc/shmem>
+#  include <gdakis/umem/mem>
+#  include <psa/result>
+#endif
 
 //! @file gdakis/ipc/autobatch
 
@@ -89,12 +92,14 @@ namespace {
 template<typename _Allocator>
 struct __device_selector;
 
+#if !defined(__CUDACC_RTC__)
 template<>
 struct __device_selector<umem::cpu> {
     static constexpr gdakis::comm::device_type device_type = gdakis::comm::device_type::cpu;
 };
+#endif // !__CUDACC_RTC__
 
-#if __has_include(<cuda.h>)
+#if __has_include(<cuda.h>) || defined(__CUDACC_RTC__)
 template<>
 struct __device_selector<umem::cuda> {
     static constexpr gdakis::comm::device_type device_type = gdakis::comm::device_type::cuda;
@@ -114,6 +119,7 @@ template<typename _Allocator, typename _Entry, thread_scope _Sco, size_t _NumBuf
     device_type _Device = __device_selector<_Allocator>::device_type>
 class autobatch : public gdakis::comm::autobatch<work_buffer<_Entry, _Device>, _Sco, _NumBuffers> {
 public:
+#if !defined(__CUDACC_RTC__)
     //! @brief Handle type that owns the autobatch resources
     class handle {
     public:
@@ -206,6 +212,7 @@ public:
         //! @return Assigned identifier or none if not registered
         const std::optional<unsigned> & id() const noexcept;
     };
+#endif // !__CUDACC_RTC__
 
 public:
     //! @brief Autobatch constructor

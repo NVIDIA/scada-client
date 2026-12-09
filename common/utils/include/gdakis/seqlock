@@ -7,6 +7,24 @@
 #define GDAKIS_SEQLOCK
 
 #include <gdakis/__utils_cuda_compat>
+#if __has_include(<cuda/std/cstddef>)
+#  include <cuda/std/cstddef>
+#  include <cuda/std/cstdint>
+#  include <cuda/std/tuple>
+#  include <cuda/std/type_traits>
+#  include <cuda/std/utility>
+#else
+#  include <tuple>
+namespace cuda::std {
+using ::std::forward;
+using ::std::get;
+using ::std::index_sequence;
+using ::std::integral_constant;
+using ::std::invoke_result_t;
+using ::std::make_index_sequence;
+using ::std::tuple_size;
+}
+#endif
 #include <gdakis/__utils_version>
 #include <gdakis/atomic>
 
@@ -35,6 +53,7 @@ protected:
     //! @brief Maximum number of nanoseconds to spin while polling
     static const size_t max_delay = 512;
 
+#if !defined(__CUDACC_RTC__)
     //! @brief Execute a CPU read critical section that returns a value
     //! @tparam _Fn Functor type implementing the critical section
     //! @tparam Args Argument types passed to the critical section functor
@@ -53,6 +72,7 @@ protected:
     template<typename _Fn, typename... Args>
     __host__ std::enable_if_t<std::is_void_v<std::invoke_result_t<_Fn, Args...>>> __host_read_critical_section(
         _Fn && fn, Args &&... args) noexcept;
+#endif // !__CUDACC_RTC__
 
 #if defined(__CUDACC__) or defined(__DOXYGEN__)
     //! @brief Execute a CUDA read critical section that returns a value
@@ -64,7 +84,8 @@ protected:
     //! @param ...args Arguments to forward to the critical section
     //! @return Return value of the critical section
     template<typename _Cg, typename _Fn, typename... Args>
-    __device__ std::enable_if_t<!std::is_void_v<std::invoke_result_t<_Fn, Args...>>, std::invoke_result_t<_Fn, Args...>>
+    __device__ ::cuda::std::enable_if_t<!::cuda::std::is_void_v<::cuda::std::invoke_result_t<_Fn, Args...>>,
+        ::cuda::std::invoke_result_t<_Fn, Args...>>
     __device_read_critical_section(const _Cg & cg, _Fn && fn, Args &&... args) noexcept;
 
     //! @brief Execute a CUDA read critical section without return value
@@ -75,8 +96,8 @@ protected:
     //! @param fn Read critical section functor
     //! @param ...args Arguments to forward to the critical section
     template<typename _Cg, typename _Fn, typename... Args>
-    __device__ std::enable_if_t<std::is_void_v<std::invoke_result_t<_Fn, Args...>>> __device_read_critical_section(
-        const _Cg & cg, _Fn && fn, Args &&... args) noexcept;
+    __device__ ::cuda::std::enable_if_t<::cuda::std::is_void_v<::cuda::std::invoke_result_t<_Fn, Args...>>>
+    __device_read_critical_section(const _Cg & cg, _Fn && fn, Args &&... args) noexcept;
 
     //! @brief Execute a CUDA read critical section that returns a value that threads in the warp execute in parallel
     //! @tparam _Cg Type of the cooperative group calling the operation
@@ -87,7 +108,8 @@ protected:
     //! @param ...args Arguments to forward to the critical section
     //! @return Return value of the critical section
     template<typename _Cg, typename _Fn, typename... Args>
-    __device__ std::enable_if_t<!std::is_void_v<std::invoke_result_t<_Fn, Args...>>, std::invoke_result_t<_Fn, Args...>>
+    __device__ ::cuda::std::enable_if_t<!::cuda::std::is_void_v<::cuda::std::invoke_result_t<_Fn, Args...>>,
+        ::cuda::std::invoke_result_t<_Fn, Args...>>
     __device_read_parallel_critical_section(const _Cg & cg, _Fn && fn, Args &&... args) noexcept;
 
     //! @brief Execute a CUDA read critical section without return value that threads in the warp execute in parallel
@@ -98,7 +120,7 @@ protected:
     //! @param fn Read critical section functor
     //! @param ...args Arguments to forward to the critical section
     template<typename _Cg, typename _Fn, typename... Args>
-    __device__ std::enable_if_t<std::is_void_v<std::invoke_result_t<_Fn, Args...>>>
+    __device__ ::cuda::std::enable_if_t<::cuda::std::is_void_v<::cuda::std::invoke_result_t<_Fn, Args...>>>
     __device_read_parallel_critical_section(const _Cg & cg, _Fn && fn, Args &&... args) noexcept;
 
     //! @brief Execute a CUDA read critical section that returns a value that threads in the warp execute sequentially
@@ -110,7 +132,8 @@ protected:
     //! @param ...args Arguments to forward to the critical section
     //! @return Return value of the critical section
     template<typename _Cg, typename _Fn, typename... Args>
-    __device__ std::enable_if_t<!std::is_void_v<std::invoke_result_t<_Fn, Args...>>, std::invoke_result_t<_Fn, Args...>>
+    __device__ ::cuda::std::enable_if_t<!::cuda::std::is_void_v<::cuda::std::invoke_result_t<_Fn, Args...>>,
+        ::cuda::std::invoke_result_t<_Fn, Args...>>
     __device_read_single_thread_critical_section(const _Cg & cg, _Fn && fn, Args &&... args) noexcept;
 
     //! @brief Execute a CUDA read critical section without return value that threads in the warp execute sequentially
@@ -122,11 +145,12 @@ protected:
     //! @param fn Read critical section functor
     //! @param ...args Arguments to forward to the critical section
     template<typename _Cg, typename _Fn, typename... Args>
-    __device__ std::enable_if_t<std::is_void_v<std::invoke_result_t<_Fn, Args...>>>
+    __device__ ::cuda::std::enable_if_t<::cuda::std::is_void_v<::cuda::std::invoke_result_t<_Fn, Args...>>>
     __device_read_single_thread_critical_section(const _Cg & cg, _Fn && fn, Args &&... args) noexcept;
 
 #endif
 
+#if !defined(__CUDACC_RTC__)
     //! @brief Execute a CPU write critical section that returns a value
     //! @tparam _Fn Functor type implementing the critical section
     //! @tparam Args Argument types passed to the critical section functor
@@ -145,6 +169,7 @@ protected:
     template<typename _Fn, typename... Args>
     __host__ std::enable_if_t<std::is_void_v<std::invoke_result_t<_Fn, Args...>>> __host_write_critical_section(
         _Fn && fn, Args &&... args) noexcept;
+#endif // !__CUDACC_RTC__
 
 #if defined(__CUDACC__)
     //! @brief Execute a CUDA write critical section that returns a value
@@ -156,7 +181,8 @@ protected:
     //! @param ...args Arguments to forward to the critical section
     //! @return Return value of the critical section
     template<typename _Cg, typename _Fn, typename... Args>
-    __device__ std::enable_if_t<!std::is_void_v<std::invoke_result_t<_Fn, Args...>>, std::invoke_result_t<_Fn, Args...>>
+    __device__ ::cuda::std::enable_if_t<!::cuda::std::is_void_v<::cuda::std::invoke_result_t<_Fn, Args...>>,
+        ::cuda::std::invoke_result_t<_Fn, Args...>>
     __device_write_critical_section(const _Cg & cg, _Fn && fn, Args &&... args) noexcept;
 
     //! @brief Execute a CUDA write critical section without return value
@@ -167,8 +193,8 @@ protected:
     //! @param fn Read critical section functor
     //! @param ...args Arguments to forward to the critical section
     template<typename _Cg, typename _Fn, typename... Args>
-    __device__ std::enable_if_t<std::is_void_v<std::invoke_result_t<_Fn, Args...>>> __device_write_critical_section(
-        const _Cg & cg, _Fn && fn, Args &&... args) noexcept;
+    __device__ ::cuda::std::enable_if_t<::cuda::std::is_void_v<::cuda::std::invoke_result_t<_Fn, Args...>>>
+    __device_write_critical_section(const _Cg & cg, _Fn && fn, Args &&... args) noexcept;
 
     //! @brief Execute a CUDA write critical section that returns a value that threads in the warp execute in parallel
     //! @tparam _Cg Type of the cooperative group calling the operation
@@ -179,7 +205,8 @@ protected:
     //! @param ...args Arguments to forward to the critical section
     //! @return Return value of the critical section
     template<typename _Cg, typename _Fn, typename... Args>
-    __device__ std::enable_if_t<!std::is_void_v<std::invoke_result_t<_Fn, Args...>>, std::invoke_result_t<_Fn, Args...>>
+    __device__ ::cuda::std::enable_if_t<!::cuda::std::is_void_v<::cuda::std::invoke_result_t<_Fn, Args...>>,
+        ::cuda::std::invoke_result_t<_Fn, Args...>>
     __device_write_single_thread_critical_section(const _Cg & cg, _Fn && fn, Args &&... args) noexcept;
 
     //! @brief Execute a CUDA write critical section without return value that threads in the warp execute in parallel
@@ -190,7 +217,7 @@ protected:
     //! @param fn Read critical section functor
     //! @param ...args Arguments to forward to the critical section
     template<typename _Cg, typename _Fn, typename... Args>
-    __device__ std::enable_if_t<std::is_void_v<std::invoke_result_t<_Fn, Args...>>>
+    __device__ ::cuda::std::enable_if_t<::cuda::std::is_void_v<::cuda::std::invoke_result_t<_Fn, Args...>>>
     __device_write_single_thread_critical_section(const _Cg & cg, _Fn && fn, Args &&... args) noexcept;
 #endif
 
@@ -213,7 +240,8 @@ public:
     //! @param ...args Arguments to forward to the critical section
     //! @return Return value of the critical section
     template<typename _Fn, typename... Args>
-    __host__ __device__ std::invoke_result_t<_Fn, Args...> read_critical_section(_Fn && fn, Args &&... args) noexcept;
+    __host__ __device__ ::cuda::std::invoke_result_t<_Fn, Args...> read_critical_section(
+        _Fn && fn, Args &&... args) noexcept;
 
     //! @brief Acquire the lock for read
     //! @return Acquisition token
@@ -230,10 +258,13 @@ public:
     //! @param ...args Arguments to forward to the critical section
     //! @return Return value of the critical section
     template<typename _Fn, typename... Args>
-    __host__ __device__ std::invoke_result_t<_Fn, Args...> write_critical_section(_Fn && fn, Args &&... args) noexcept;
+    __host__ __device__ ::cuda::std::invoke_result_t<_Fn, Args...> write_critical_section(
+        _Fn && fn, Args &&... args) noexcept;
 
     //! @brief Acquire the lock for write
     __host__ __device__ inline void write_lock() noexcept;
+    //! Attempt to acquire without waiting or overtaking an already queued writer.
+    __host__ __device__ inline bool try_write_lock() noexcept;
 
     //! @brief Release the lock for write
     __host__ __device__ inline void write_unlock() noexcept;
@@ -251,7 +282,7 @@ public:
     //! @param ...args Arguments to forward to the critical section
     //! @return Return value of the critical section
     template<typename _Cg, typename _Fn, typename... Args>
-    __device__ std::invoke_result_t<_Fn, Args...> read_critical_section(
+    __device__ ::cuda::std::invoke_result_t<_Fn, Args...> read_critical_section(
         const _Cg & g, _Fn && fn, Args &&... args) noexcept;
 
     //! @brief Execute a read critical section that returns a value that several threads execute in parallel
@@ -263,7 +294,7 @@ public:
     //! @param ...args Arguments to forward to the critical section
     //! @return Return value of the critical section
     template<typename _Cg, typename _Fn, typename... Args>
-    __device__ std::invoke_result_t<_Fn, Args...> read_parallel_critical_section(
+    __device__ ::cuda::std::invoke_result_t<_Fn, Args...> read_parallel_critical_section(
         const _Cg & g, _Fn && fn, Args &&... args) noexcept;
 
     //! @brief Execute a read critical section by a single thread that will broadcast result to the rest of the group
@@ -275,7 +306,7 @@ public:
     //! @param ...args Arguments to forward to the critical section
     //! @return Return value of the critical section
     template<typename _Cg, typename _Fn, typename... Args>
-    __device__ std::invoke_result_t<_Fn, Args...> read_single_thread_critical_section(
+    __device__ ::cuda::std::invoke_result_t<_Fn, Args...> read_single_thread_critical_section(
         const _Cg & cg, _Fn && fn, Args &&... args) noexcept;
 
     //! @brief Acquire the lock for read from multiple threads in a warp
@@ -308,7 +339,7 @@ public:
     //! @param ...args Arguments to forward to the critical section
     //! @return Return value of the critical section
     template<typename _Cg, typename _Fn, typename... Args>
-    __device__ std::invoke_result_t<_Fn, Args...> write_critical_section(
+    __device__ ::cuda::std::invoke_result_t<_Fn, Args...> write_critical_section(
         const _Cg & cg, _Fn && fn, Args &&... args) noexcept;
 
     //! @brief Execute a write critical section and only allow one calling thread at a time
@@ -320,7 +351,7 @@ public:
     //! @param ...args Arguments to forward to the critical section
     //! @return Return value of the critical section
     template<typename _Cg, typename _Fn, typename... Args>
-    __device__ std::invoke_result_t<_Fn, Args...> write_single_thread_critical_section(
+    __device__ ::cuda::std::invoke_result_t<_Fn, Args...> write_single_thread_critical_section(
         const _Cg & cg, _Fn && fn, Args &&... args) noexcept;
 
     //! @brief Acquire the lock for write from multiple threads in a warp

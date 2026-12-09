@@ -7,8 +7,21 @@
 
 #include <gdakis/atomic>
 
-#include <sys/socket.h>
-#include <type_traits>
+#if __has_include(<cuda/std/type_traits>)
+#  include <cuda/std/cstdint>
+#  include <cuda/std/type_traits>
+#else
+#  include <cstdint>
+#  include <type_traits>
+namespace cuda::std {
+using ::std::enable_if_t;
+using ::std::is_empty_v;
+using ::std::uint32_t;
+}
+#endif
+#if !defined(__CUDACC_RTC__)
+#  include <sys/socket.h>
+#endif
 
 namespace gdakis::comm::ipc {
 
@@ -20,7 +33,8 @@ struct message_sender {
 };
 
 template<typename _Socket, typename _Message>
-struct message_sender<_Socket, _Message, std::enable_if_t<!std::is_empty_v<typename _Message::ancillary_type>>> {
+struct message_sender<_Socket, _Message,
+    ::cuda::std::enable_if_t<!::cuda::std::is_empty_v<typename _Message::ancillary_type>>> {
     inline auto operator()(_Socket & socket, const _Message & msg) const noexcept {
         return socket.send_file_descriptor_array(msg.ancillary(), msg);
     }
@@ -29,10 +43,12 @@ struct message_sender<_Socket, _Message, std::enable_if_t<!std::is_empty_v<typen
 template<device_type>
 struct __barrier_selector;
 
+#if !defined(__CUDACC_RTC__)
 template<>
 struct __barrier_selector<device_type::cpu> {
     using type = mpbar;
 };
+#endif // !__CUDACC_RTC__
 template<>
 struct __barrier_selector<device_type::cuda> {
     using type = spinbar<thread_scope_device>;
@@ -40,6 +56,7 @@ struct __barrier_selector<device_type::cuda> {
 
 }
 
+#if !defined(__CUDACC_RTC__)
 template<>
 struct request_buffer_control<device_type::cpu> {
     using barrier_type = typename detail::__barrier_selector<device_type::cpu>::type;
@@ -48,12 +65,13 @@ struct request_buffer_control<device_type::cpu> {
 
     inline request_buffer_control() noexcept : ready_(2), count_(0) {}
 };
+#endif // !__CUDACC_RTC__
 
 template<>
 struct request_buffer_control<device_type::cuda> {
     using barrier_type = typename detail::__barrier_selector<device_type::cuda>::type;
     barrier_type ready_;
-    std::uint32_t count_;
+    ::cuda::std::uint32_t count_;
 
     __host__ __device__ inline request_buffer_control() noexcept : ready_(2), count_(0) {}
 };

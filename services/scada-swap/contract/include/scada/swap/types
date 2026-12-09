@@ -8,9 +8,19 @@
 
 //! @file scada/swap/types
 
-#include <cstdint>
-#include <psa/coaio/scheduler/epoll>
-#include <psa/coaio/socket>
+#if __has_include(<cuda/std/cstdint>)
+#  include <cuda/std/cstdint>
+#else
+#  include <cstdint>
+namespace cuda::std {
+using ::std::uint32_t;
+using ::std::uint64_t;
+}
+#endif
+#if !defined(__CUDACC_RTC__)
+#  include <psa/coaio/scheduler/epoll>
+#  include <psa/coaio/socket>
+#endif
 #include <psa/result>
 #include <scada/__scada_swap_version>
 #include <scada/swap/__cuda_compat>
@@ -25,12 +35,14 @@ SCADA_SWAP_UNIT(types) {
 template<typename _Tp>
 using result = psa::result<_Tp, int>;
 
+#if !defined(__CUDACC_RTC__)
 namespace io {
 //! @brief Scehduler data type
 using scheduler = psa::coaio::scheduler::epoll;
 //! @brief Socket data type
 using socket = psa::coaio::socket<scheduler>;
 }
+#endif
 
 //! @brief Name of the domain
 static constexpr const char * name = "scada-swap";
@@ -38,7 +50,7 @@ static constexpr const char * name = "scada-swap";
 static constexpr unsigned version = 1;
 
 //! @brief Operations supported by scada swap
-enum class operation : std::uint32_t {
+enum class operation : ::cuda::std::uint32_t {
     //! @brief Invalid operation
     invalid = 0x0,
     //! @brief Fetch data
@@ -52,7 +64,7 @@ enum class operation : std::uint32_t {
 };
 
 //! @brief Status of commands submitted to scada swap service
-enum class status_type : std::uint32_t {
+enum class status_type : ::cuda::std::uint32_t {
     //! @brief Service is still processing request
     pending = 0x80000000,
     //! @brief Incomplete operation
@@ -73,33 +85,33 @@ struct wqe_type {
         //! @brief Fields for data access with get and put
         struct {
             //! @brief ID of the slab being accessed
-            std::uint32_t slab_id_;
+            ::cuda::std::uint32_t slab_id_;
             //! @brief Offset of element being accessed
-            std::uint64_t key_;
+            ::cuda::std::uint64_t key_;
             //! @brief Number of contiguous elements being accessed
-            std::uint64_t n_elems_;
+            ::cuda::std::uint64_t n_elems_;
             //! @brief ID of the IO buffer being used for the data transfer
-            std::uint32_t io_id_;
+            ::cuda::std::uint32_t io_id_;
             //! @brief Offset into the IO buffer being used for the data transfer
-            std::uint32_t io_offset_;
+            ::cuda::std::uint32_t io_offset_;
             //! @brief IO access granularity
-            std::uint32_t access_granularity_;
+            ::cuda::std::uint32_t access_granularity_;
         } data_;
         //! @brief Fields for allocating a slab
         struct {
             //! @brief Number of elements in slab
-            std::uint64_t store_size_;
+            ::cuda::std::uint64_t store_size_;
             //! @brief Size of each element in slab
-            std::uint32_t object_size_;
+            ::cuda::std::uint32_t object_size_;
             //! @brief ID of the IO buffer used for the server to communicate back the slab id
-            std::uint32_t io_id_;
+            ::cuda::std::uint32_t io_id_;
             //! @brief Offset into the IO buffer used for the server to communicate back the slab id
-            std::uint32_t io_offset_;
+            ::cuda::std::uint32_t io_offset_;
         } alloc_;
         //! @brief Fields for freeing a slab
         struct {
             //! @brief ID of slab to free
-            std::uint32_t id_;
+            ::cuda::std::uint32_t id_;
         } free_;
     };
 };

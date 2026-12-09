@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: Copyright (c) 2023-2025 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+ * SPDX-FileCopyrightText: Copyright (c) 2023-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
  * SPDX-License-Identifier: Apache-2.0
  */
 
@@ -18,18 +18,19 @@ GDAKIS_UTILS_UNIT(seqlock) {
 namespace detail {
 
 template<typename _Fn, size_t... Is>
-__host__ __device__ static inline constexpr auto __index_apply_impl(_Fn f, std::index_sequence<Is...>) noexcept {
-    return f(std::integral_constant<size_t, Is> {}...);
+__host__ __device__ static inline constexpr auto __index_apply_impl(
+    _Fn f, ::cuda::std::index_sequence<Is...>) noexcept {
+    return f(::cuda::std::integral_constant<size_t, Is> {}...);
 }
 
 template<size_t N, typename _Fn>
 __host__ __device__ static inline constexpr auto __index_apply(_Fn f) noexcept {
-    return __index_apply_impl(f, std::make_index_sequence<N> {});
+    return __index_apply_impl(f, ::cuda::std::make_index_sequence<N> {});
 }
 
 template<typename Tuple, typename _Fn>
 __host__ __device__ static inline constexpr auto __apply(Tuple t, _Fn f) noexcept {
-    return __index_apply<std::tuple_size<Tuple> {}>([&](auto... Is) { return f(std::get<Is>(t)...); });
+    return __index_apply<::cuda::std::tuple_size<Tuple> {}>([&](auto... Is) { return f(::cuda::std::get<Is>(t)...); });
 }
 
 }
@@ -52,6 +53,7 @@ inline __host__ __device__ void seqlock<_Sco>::init() noexcept {
     ticket_.store(0);
 }
 
+#if !defined(__CUDACC_RTC__)
 template<thread_scope _Sco>
 template<typename _Fn, typename... Args>
 inline
@@ -81,16 +83,17 @@ seqlock<_Sco>::__host_read_critical_section(_Fn && fn, Args &&... args) noexcept
         after = read_unlock();
     } while (before != after);
 }
+#endif // !__CUDACC_RTC__
 
 template<thread_scope _Sco>
 template<typename _Fn, typename... Args>
-__host__ __device__ inline std::invoke_result_t<_Fn, Args...> seqlock<_Sco>::read_critical_section(
+__host__ __device__ inline ::cuda::std::invoke_result_t<_Fn, Args...> seqlock<_Sco>::read_critical_section(
     _Fn && fn, Args &&... args) noexcept {
 #if defined(__CUDA_ARCH__)
     return __device_read_critical_section(
-        cooperative_groups::coalesced_threads(), std::forward<_Fn>(fn), std::forward<Args>(args)...);
+        cooperative_groups::coalesced_threads(), ::cuda::std::forward<_Fn>(fn), ::cuda::std::forward<Args>(args)...);
 #else
-    return __host_read_critical_section(std::forward<_Fn>(fn), std::forward<Args>(args)...);
+    return __host_read_critical_section(::cuda::std::forward<_Fn>(fn), ::cuda::std::forward<Args>(args)...);
 #endif
 }
 
@@ -107,6 +110,7 @@ __host__ __device__ inline unsigned seqlock<_Sco>::read_unlock() const noexcept 
     return current_.load(memory_order_relaxed);
 }
 
+#if !defined(__CUDACC_RTC__)
 template<thread_scope _Sco>
 template<typename _Fn, typename... Args>
 inline
@@ -127,16 +131,17 @@ seqlock<_Sco>::__host_write_critical_section(_Fn && fn, Args &&... args) noexcep
     fn(std::forward<Args>(args)...);
     write_unlock();
 }
+#endif // !__CUDACC_RTC__
 
 template<thread_scope _Sco>
 template<typename _Fn, typename... Args>
-__host__ __device__ inline std::invoke_result_t<_Fn, Args...> seqlock<_Sco>::write_critical_section(
+__host__ __device__ inline ::cuda::std::invoke_result_t<_Fn, Args...> seqlock<_Sco>::write_critical_section(
     _Fn && fn, Args &&... args) noexcept {
 #if defined(__CUDA_ARCH__)
     return __device_write_critical_section(
-        cooperative_groups::coalesced_threads(), std::forward<_Fn>(fn), std::forward<Args>(args)...);
+        cooperative_groups::coalesced_threads(), ::cuda::std::forward<_Fn>(fn), ::cuda::std::forward<Args>(args)...);
 #else
-    return __host_write_critical_section(std::forward<_Fn>(fn), std::forward<Args>(args)...);
+    return __host_write_critical_section(::cuda::std::forward<_Fn>(fn), ::cuda::std::forward<Args>(args)...);
 #endif
 }
 
@@ -162,6 +167,24 @@ __host__ __device__ inline void seqlock<_Sco>::write_lock() noexcept {
 }
 
 template<thread_scope _Sco>
+__host__ __device__ inline bool seqlock<_Sco>::try_write_lock() noexcept {
+    unsigned current = current_.load(memory_order_acquire);
+    if ((current & 1u) != 0)
+        return false;
+    unsigned expected = current;
+    if (!ticket_.compare_exchange_strong(expected, current + 2, memory_order_acq_rel, memory_order_relaxed))
+        return false;
+    // Reservation succeeded only with no owner or queued writer. No writer can
+    // advance current until this reservation is released.
+    current_.fetch_add(1, memory_order_acq_rel);
+#if !defined(NDEBUG) && defined(__CUDA_ARCH__)
+    thread_id_.store(threadIdx.x, memory_order_relaxed);
+    block_id_.store(blockIdx.x, memory_order_release);
+#endif
+    return true;
+}
+
+template<thread_scope _Sco>
 __host__ __device__ inline void seqlock<_Sco>::write_unlock() noexcept {
 #if !defined(NDEBUG)
     unsigned current =
@@ -174,11 +197,11 @@ __host__ __device__ inline void seqlock<_Sco>::write_unlock() noexcept {
 
 template<thread_scope _Sco>
 template<typename _Cg, typename _Fn, typename... Args>
-inline
-    __device__ std::enable_if_t<!std::is_void_v<std::invoke_result_t<_Fn, Args...>>, std::invoke_result_t<_Fn, Args...>>
-    seqlock<_Sco>::__device_read_critical_section(const _Cg & g, _Fn && fn, Args &&... args) noexcept {
+inline __device__ ::cuda::std::enable_if_t<!::cuda::std::is_void_v<::cuda::std::invoke_result_t<_Fn, Args...>>,
+    ::cuda::std::invoke_result_t<_Fn, Args...>>
+seqlock<_Sco>::__device_read_critical_section(const _Cg & g, _Fn && fn, Args &&... args) noexcept {
     unsigned before, after;
-    std::invoke_result_t<_Fn, Args...> ret;
+    ::cuda::std::invoke_result_t<_Fn, Args...> ret;
 
 #  if !defined(NDEBUG)
     {
@@ -189,7 +212,7 @@ inline
 
     do {
         before = read_lock();
-        ret = fn(std::forward<Args>(args)...);
+        ret = fn(::cuda::std::forward<Args>(args)...);
         after = read_unlock();
     } while (before != after);
     g.sync();
@@ -198,7 +221,7 @@ inline
 
 template<thread_scope _Sco>
 template<typename _Cg, typename _Fn, typename... Args>
-inline __device__ std::enable_if_t<std::is_void_v<std::invoke_result_t<_Fn, Args...>>>
+inline __device__ ::cuda::std::enable_if_t<::cuda::std::is_void_v<::cuda::std::invoke_result_t<_Fn, Args...>>>
 seqlock<_Sco>::__device_read_critical_section(const _Cg & g, _Fn && fn, Args &&... args) noexcept {
     unsigned before, after;
 #  if !defined(NDEBUG)
@@ -210,7 +233,7 @@ seqlock<_Sco>::__device_read_critical_section(const _Cg & g, _Fn && fn, Args &&.
 
     do {
         before = read_lock();
-        fn(std::forward<Args>(args)...);
+        fn(::cuda::std::forward<Args>(args)...);
         after = read_unlock();
     } while (before != after);
     g.sync();
@@ -218,25 +241,25 @@ seqlock<_Sco>::__device_read_critical_section(const _Cg & g, _Fn && fn, Args &&.
 
 template<thread_scope _Sco>
 template<typename _Cg, typename _Fn, typename... Args>
-inline
-    __device__ std::enable_if_t<!std::is_void_v<std::invoke_result_t<_Fn, Args...>>, std::invoke_result_t<_Fn, Args...>>
-    seqlock<_Sco>::__device_read_parallel_critical_section(const _Cg & g, _Fn && fn, Args &&... args) noexcept {
-    return __device_read_critical_section(g, std::forward<_Fn>(fn), std::forward<Args>(args)...);
-}
-
-template<thread_scope _Sco>
-template<typename _Cg, typename _Fn, typename... Args>
-inline __device__ std::enable_if_t<std::is_void_v<std::invoke_result_t<_Fn, Args...>>>
+inline __device__ ::cuda::std::enable_if_t<!::cuda::std::is_void_v<::cuda::std::invoke_result_t<_Fn, Args...>>,
+    ::cuda::std::invoke_result_t<_Fn, Args...>>
 seqlock<_Sco>::__device_read_parallel_critical_section(const _Cg & g, _Fn && fn, Args &&... args) noexcept {
-    __device_read_critical_section(g, std::forward<_Fn>(fn), std::forward<Args>(args)...);
+    return __device_read_critical_section(g, ::cuda::std::forward<_Fn>(fn), ::cuda::std::forward<Args>(args)...);
 }
 
 template<thread_scope _Sco>
 template<typename _Cg, typename _Fn, typename... Args>
-inline
-    __device__ std::enable_if_t<!std::is_void_v<std::invoke_result_t<_Fn, Args...>>, std::invoke_result_t<_Fn, Args...>>
-    seqlock<_Sco>::__device_read_single_thread_critical_section(const _Cg & g, _Fn && fn, Args &&... args) noexcept {
-    std::invoke_result_t<_Fn, Args...> ret;
+inline __device__ ::cuda::std::enable_if_t<::cuda::std::is_void_v<::cuda::std::invoke_result_t<_Fn, Args...>>>
+seqlock<_Sco>::__device_read_parallel_critical_section(const _Cg & g, _Fn && fn, Args &&... args) noexcept {
+    __device_read_critical_section(g, ::cuda::std::forward<_Fn>(fn), ::cuda::std::forward<Args>(args)...);
+}
+
+template<thread_scope _Sco>
+template<typename _Cg, typename _Fn, typename... Args>
+inline __device__ ::cuda::std::enable_if_t<!::cuda::std::is_void_v<::cuda::std::invoke_result_t<_Fn, Args...>>,
+    ::cuda::std::invoke_result_t<_Fn, Args...>>
+seqlock<_Sco>::__device_read_single_thread_critical_section(const _Cg & g, _Fn && fn, Args &&... args) noexcept {
+    ::cuda::std::invoke_result_t<_Fn, Args...> ret;
 
 #  if !defined(NDEBUG)
     {
@@ -245,24 +268,25 @@ inline
     }
 #  endif
 
-    ret = cooperative_groups::invoke_one_broadcast(g, [this, fn, tuple = std::make_tuple(std::forward<Args>(args)...)] {
-        unsigned before, after;
-        std::invoke_result_t<_Fn, Args...> ret;
-        do {
-            before = read_lock();
-            ret = detail::__apply(tuple, fn);
-            after = read_unlock();
-        } while (before != after);
+    ret = cooperative_groups::invoke_one_broadcast(
+        g, [this, fn, tuple = ::cuda::std::make_tuple(::cuda::std::forward<Args>(args)...)] {
+            unsigned before, after;
+            ::cuda::std::invoke_result_t<_Fn, Args...> ret;
+            do {
+                before = read_lock();
+                ret = detail::__apply(tuple, fn);
+                after = read_unlock();
+            } while (before != after);
 
-        return ret;
-    });
+            return ret;
+        });
     g.sync();
     return ret;
 }
 
 template<thread_scope _Sco>
 template<typename _Cg, typename _Fn, typename... Args>
-inline __device__ std::enable_if_t<std::is_void_v<std::invoke_result_t<_Fn, Args...>>>
+inline __device__ ::cuda::std::enable_if_t<::cuda::std::is_void_v<::cuda::std::invoke_result_t<_Fn, Args...>>>
 seqlock<_Sco>::__device_read_single_thread_critical_section(const _Cg & g, _Fn && fn, Args &&... args) noexcept {
 #  if !defined(NDEBUG)
     {
@@ -271,7 +295,7 @@ seqlock<_Sco>::__device_read_single_thread_critical_section(const _Cg & g, _Fn &
     }
 #  endif
 
-    cooperative_groups::invoke_one(g, [this, fn, tuple = std::make_tuple(std::forward<Args>(args)...)] {
+    cooperative_groups::invoke_one(g, [this, fn, tuple = ::cuda::std::make_tuple(::cuda::std::forward<Args>(args)...)] {
         unsigned before, after;
         do {
             before = read_lock();
@@ -284,23 +308,25 @@ seqlock<_Sco>::__device_read_single_thread_critical_section(const _Cg & g, _Fn &
 
 template<thread_scope _Sco>
 template<typename _Cg, typename _Fn, typename... Args>
-__device__ inline std::invoke_result_t<_Fn, Args...> seqlock<_Sco>::read_critical_section(
+__device__ inline ::cuda::std::invoke_result_t<_Fn, Args...> seqlock<_Sco>::read_critical_section(
     const _Cg & g, _Fn && fn, Args &&... args) noexcept {
-    return __device_read_critical_section(g, std::forward<_Fn>(fn), std::forward<Args>(args)...);
+    return __device_read_critical_section(g, ::cuda::std::forward<_Fn>(fn), ::cuda::std::forward<Args>(args)...);
 }
 
 template<thread_scope _Sco>
 template<typename _Cg, typename _Fn, typename... Args>
-__device__ inline std::invoke_result_t<_Fn, Args...> seqlock<_Sco>::read_parallel_critical_section(
+__device__ inline ::cuda::std::invoke_result_t<_Fn, Args...> seqlock<_Sco>::read_parallel_critical_section(
     const _Cg & g, _Fn && fn, Args &&... args) noexcept {
-    return __device_read_parallel_critical_section(g, std::forward<_Fn>(fn), std::forward<Args>(args)...);
+    return __device_read_parallel_critical_section(
+        g, ::cuda::std::forward<_Fn>(fn), ::cuda::std::forward<Args>(args)...);
 }
 
 template<thread_scope _Sco>
 template<typename _Cg, typename _Fn, typename... Args>
-__device__ inline std::invoke_result_t<_Fn, Args...> seqlock<_Sco>::read_single_thread_critical_section(
+__device__ inline ::cuda::std::invoke_result_t<_Fn, Args...> seqlock<_Sco>::read_single_thread_critical_section(
     const _Cg & g, _Fn && fn, Args &&... args) noexcept {
-    return __device_read_single_thread_critical_section(g, std::forward<_Fn>(fn), std::forward<Args>(args)...);
+    return __device_read_single_thread_critical_section(
+        g, ::cuda::std::forward<_Fn>(fn), ::cuda::std::forward<Args>(args)...);
 }
 
 template<thread_scope _Sco>
@@ -323,10 +349,10 @@ __device__ inline unsigned seqlock<_Sco>::read_unlock(const _Cg & g) const noexc
 
 template<thread_scope _Sco>
 template<typename _Cg, typename _Fn, typename... Args>
-inline
-    __device__ std::enable_if_t<!std::is_void_v<std::invoke_result_t<_Fn, Args...>>, std::invoke_result_t<_Fn, Args...>>
-    seqlock<_Sco>::__device_write_critical_section(const _Cg & g, _Fn && fn, Args &&... args) noexcept {
-    std::invoke_result_t<_Fn, Args...> ret;
+inline __device__ ::cuda::std::enable_if_t<!::cuda::std::is_void_v<::cuda::std::invoke_result_t<_Fn, Args...>>,
+    ::cuda::std::invoke_result_t<_Fn, Args...>>
+seqlock<_Sco>::__device_write_critical_section(const _Cg & g, _Fn && fn, Args &&... args) noexcept {
+    ::cuda::std::invoke_result_t<_Fn, Args...> ret;
 #  if !defined(NDEBUG)
     {
         int pred;
@@ -340,7 +366,7 @@ inline
 
     for (unsigned n = 0; n < g.num_threads(); ++n) {
         if (n == id)
-            ret = fn(std::forward<Args>(args)...);
+            ret = fn(::cuda::std::forward<Args>(args)...);
         g.sync();
     }
 
@@ -350,7 +376,7 @@ inline
 
 template<thread_scope _Sco>
 template<typename _Cg, typename _Fn, typename... Args>
-inline __device__ std::enable_if_t<std::is_void_v<std::invoke_result_t<_Fn, Args...>>>
+inline __device__ ::cuda::std::enable_if_t<::cuda::std::is_void_v<::cuda::std::invoke_result_t<_Fn, Args...>>>
 seqlock<_Sco>::__device_write_critical_section(const _Cg & g, _Fn && fn, Args &&... args) noexcept {
 #  if !defined(NDEBUG)
     {
@@ -363,7 +389,7 @@ seqlock<_Sco>::__device_write_critical_section(const _Cg & g, _Fn && fn, Args &&
     cooperative_groups::invoke_one(g, [this] { write_lock(); });
     for (unsigned n = 0; n < g.num_threads(); ++n) {
         if (n == id)
-            fn(std::forward<Args>(args)...);
+            fn(::cuda::std::forward<Args>(args)...);
         g.sync();
     }
     cooperative_groups::invoke_one(g, [this] { write_unlock(); });
@@ -371,10 +397,10 @@ seqlock<_Sco>::__device_write_critical_section(const _Cg & g, _Fn && fn, Args &&
 
 template<thread_scope _Sco>
 template<typename _Cg, typename _Fn, typename... Args>
-inline
-    __device__ std::enable_if_t<!std::is_void_v<std::invoke_result_t<_Fn, Args...>>, std::invoke_result_t<_Fn, Args...>>
-    seqlock<_Sco>::__device_write_single_thread_critical_section(const _Cg & g, _Fn && fn, Args &&... args) noexcept {
-    std::invoke_result_t<_Fn, Args...> ret;
+inline __device__ ::cuda::std::enable_if_t<!::cuda::std::is_void_v<::cuda::std::invoke_result_t<_Fn, Args...>>,
+    ::cuda::std::invoke_result_t<_Fn, Args...>>
+seqlock<_Sco>::__device_write_single_thread_critical_section(const _Cg & g, _Fn && fn, Args &&... args) noexcept {
+    ::cuda::std::invoke_result_t<_Fn, Args...> ret;
 
 #  if !defined(NDEBUG)
     {
@@ -383,21 +409,22 @@ inline
     }
 #  endif
 
-    ret = cooperative_groups::invoke_one_broadcast(g, [this, fn, tuple = std::make_tuple(std::forward<Args>(args)...)] {
-        std::invoke_result_t<_Fn, Args...> ret;
+    ret = cooperative_groups::invoke_one_broadcast(
+        g, [this, fn, tuple = ::cuda::std::make_tuple(::cuda::std::forward<Args>(args)...)] {
+            ::cuda::std::invoke_result_t<_Fn, Args...> ret;
 
-        write_lock();
-        ret = detail::__apply(tuple, fn);
-        write_unlock();
+            write_lock();
+            ret = detail::__apply(tuple, fn);
+            write_unlock();
 
-        return ret;
-    });
+            return ret;
+        });
     return ret;
 }
 
 template<thread_scope _Sco>
 template<typename _Cg, typename _Fn, typename... Args>
-inline __device__ std::enable_if_t<std::is_void_v<std::invoke_result_t<_Fn, Args...>>>
+inline __device__ ::cuda::std::enable_if_t<::cuda::std::is_void_v<::cuda::std::invoke_result_t<_Fn, Args...>>>
 seqlock<_Sco>::__device_write_single_thread_critical_section(const _Cg & g, _Fn && fn, Args &&... args) noexcept {
 #  if !defined(NDEBUG)
     {
@@ -405,7 +432,7 @@ seqlock<_Sco>::__device_write_single_thread_critical_section(const _Cg & g, _Fn 
         assert(g.match_all(reinterpret_cast<uintptr_t>(this), pred) != 0);
     }
 #  endif
-    cooperative_groups::invoke_one(g, [this, fn, tuple = std::make_tuple(std::forward<Args>(args)...)] {
+    cooperative_groups::invoke_one(g, [this, fn, tuple = ::cuda::std::make_tuple(::cuda::std::forward<Args>(args)...)] {
         write_lock();
         detail::__apply(tuple, fn);
         write_unlock();
@@ -414,15 +441,16 @@ seqlock<_Sco>::__device_write_single_thread_critical_section(const _Cg & g, _Fn 
 
 template<thread_scope _Sco>
 template<typename _Cg, typename _Fn, typename... Args>
-__device__ inline std::invoke_result_t<_Fn, Args...> seqlock<_Sco>::write_critical_section(
+__device__ inline ::cuda::std::invoke_result_t<_Fn, Args...> seqlock<_Sco>::write_critical_section(
     const _Cg & g, _Fn && fn, Args &&... args) noexcept {
-    return __device_write_critical_section(g, std::forward<_Fn>(fn), std::forward<Args>(args)...);
+    return __device_write_critical_section(g, ::cuda::std::forward<_Fn>(fn), ::cuda::std::forward<Args>(args)...);
 }
 template<thread_scope _Sco>
 template<typename _Cg, typename _Fn, typename... Args>
-__device__ inline std::invoke_result_t<_Fn, Args...> seqlock<_Sco>::write_single_thread_critical_section(
+__device__ inline ::cuda::std::invoke_result_t<_Fn, Args...> seqlock<_Sco>::write_single_thread_critical_section(
     const _Cg & g, _Fn && fn, Args &&... args) noexcept {
-    return __device_write_single_thread_critical_section(g, std::forward<_Fn>(fn), std::forward<Args>(args)...);
+    return __device_write_single_thread_critical_section(
+        g, ::cuda::std::forward<_Fn>(fn), ::cuda::std::forward<Args>(args)...);
 }
 
 template<thread_scope _Sco>

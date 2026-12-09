@@ -29,7 +29,8 @@ class ConfigurationTests(unittest.TestCase):
                            check=True, capture_output=True, text=True)
 
     def test_archive_version_is_independent_of_parent(self):
-        self.check_source_version("", "0.1.0")
+        source_version = (HELPERS.parent / "VERSION").read_text(encoding="ascii").strip()
+        self.check_source_version("", source_version)
 
     def test_explicit_source_version_override(self):
         self.check_source_version('set(SCADA_SOURCE_VERSION "1.2.3")\n', "1.2.3")

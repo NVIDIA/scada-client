@@ -9,9 +9,9 @@
 
 namespace gdakis::comm {
 
-template<typename _Tp, thread_scope _Sco, size_t _NumBuffers, typename _Fn, std::size_t... _I>
+template<typename _Tp, thread_scope _Sco, size_t _NumBuffers, typename _Fn, ::cuda::std::size_t... _I>
 inline __host__ __device__ typename autobatch<_Tp, _Sco, _NumBuffers>::array_type __build_array(
-    _Fn && fn, std::index_sequence<_I...>) noexcept {
+    _Fn && fn, ::cuda::std::index_sequence<_I...>) noexcept {
     return typename autobatch<_Tp, _Sco, _NumBuffers>::array_type { buffer_type(fn(_I))... };
 }
 
@@ -21,9 +21,9 @@ inline __host__ __device__ constexpr unsigned autobatch<_Tp, _Sco, _NumBuffers>:
 }
 
 template<typename _Tp, thread_scope _Sco, size_t _NumBuffers>
-template<typename _Fn, std::size_t... _I>
+template<typename _Fn, ::cuda::std::size_t... _I>
 inline __host__ __device__ typename autobatch<_Tp, _Sco, _NumBuffers>::array_type
-autobatch<_Tp, _Sco, _NumBuffers>::__build_array(_Fn && fn, std::index_sequence<_I...>) noexcept {
+autobatch<_Tp, _Sco, _NumBuffers>::__build_array(_Fn && fn, ::cuda::std::index_sequence<_I...>) noexcept {
 #pragma nv_diag_suppress 20014
 #pragma nv_diag_suppress 20011
     return array_type { buffer_type(fn(_I))... };
@@ -32,7 +32,7 @@ autobatch<_Tp, _Sco, _NumBuffers>::__build_array(_Fn && fn, std::index_sequence<
 template<typename _Tp, thread_scope _Sco, size_t _NumBuffers>
 template<typename _Fn>
 inline __host__ __device__ autobatch<_Tp, _Sco, _NumBuffers>::autobatch(_Fn && fn) noexcept
-    : buffers_(__build_array(std::forward<_Fn>(fn), std::make_index_sequence<_NumBuffers> {})),
+    : buffers_(__build_array(::cuda::std::forward<_Fn>(fn), ::cuda::std::make_index_sequence<_NumBuffers> {})),
       current_buffer_(0) {
     static_assert(_NumBuffers > 0, "NumBuffers must be greater than 0, we don't support a single buffer for autobatch");
 }
@@ -79,7 +79,7 @@ template<typename _Tp, thread_scope _Sco, size_t _NumBuffers>
 template<typename Arg>
 __host__ __device__ inline void autobatch<_Tp, _Sco, _NumBuffers>::push(Arg && arg) noexcept {
     auto token = enter();
-    buffers_[token.buffer_idx].set(token.position, std::forward<Arg>(arg));
+    buffers_[token.buffer_idx].set(token.position, ::cuda::std::forward<Arg>(arg));
     exit(token);
 }
 
@@ -88,7 +88,7 @@ template<typename _Tp, thread_scope _Sco, size_t _NumBuffers>
 template<typename _Cg, typename _Arg>
 __device__ inline void autobatch<_Tp, _Sco, _NumBuffers>::push(const _Cg & group, _Arg && arg) noexcept {
     auto token = enter_group(group);
-    buffers_[token.buffer_idx].set(token.position, std::forward<_Arg>(arg));
+    buffers_[token.buffer_idx].set(token.position, ::cuda::std::forward<_Arg>(arg));
     group.sync();
     exit_group(group, token);
 }
@@ -134,7 +134,7 @@ inline __device__ void autobatch<_Tp, _Sco, _NumBuffers>::exit_group(
 template<typename _Tp, thread_scope _Sco, size_t _NumBuffers>
 template<typename Arg>
 __host__ __device__ inline void autobatch<_Tp, _Sco, _NumBuffers>::set(const entry_token & token, Arg && arg) noexcept {
-    buffers_[token.buffer_idx].set(token.position, std::forward<Arg>(arg));
+    buffers_[token.buffer_idx].set(token.position, ::cuda::std::forward<Arg>(arg));
 }
 
 }

@@ -49,6 +49,12 @@ TEST_F(CUDAUDMATest, Alloc) {
     ASSERT_EQ(buffer.retval(), 0);
     ASSERT_GE(buffer.handle(), 0);
     ASSERT_NE(buffer.get(), nullptr);
+
+    unsigned int rdma_capable = 0;
+    ASSERT_EQ(cuPointerGetAttribute(&rdma_capable, CU_POINTER_ATTRIBUTE_IS_GPU_DIRECT_RDMA_CAPABLE,
+                  reinterpret_cast<CUdeviceptr>(buffer.get())),
+        CUDA_SUCCESS);
+    EXPECT_EQ(rdma_capable, 1u);
 }
 
 #endif

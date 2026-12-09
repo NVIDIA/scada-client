@@ -6,8 +6,10 @@
 #ifndef GDAKIS_IMPL_THREAD
 #define GDAKIS_IMPL_THREAD
 
-#include <chrono>
-#include <thread>
+#if !defined(__CUDACC_RTC__)
+#  include <chrono>
+#  include <thread>
+#endif
 
 GDAKIS_UTILS_SIMPLE_NS {
 GDAKIS_UTILS_UNIT(thread) {

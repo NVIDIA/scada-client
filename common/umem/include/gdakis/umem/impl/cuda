@@ -100,6 +100,9 @@ inline cuda::dma_buffer_type<_Tp> cuda::alloc_dma_buffer(std::size_t size) noexc
     prop.location.id = device;
     prop.location.type = CU_MEM_LOCATION_TYPE_DEVICE;
 
+    // DMA-BUF export alone does not make a VMM allocation GPUDirect RDMA capable.
+    prop.allocFlags.gpuDirectRDMACapable = 1;
+
     std::size_t granularity;
     cu_ret = ::cuMemGetAllocationGranularity(&granularity, &prop, CU_MEM_ALLOC_GRANULARITY_MINIMUM);
     if (cu_ret != CUDA_SUCCESS) {

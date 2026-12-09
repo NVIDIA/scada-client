@@ -15,7 +15,7 @@ template<typename, typename = void>
 struct bitops;
 
 template<typename _Tp>
-struct bitops<_Tp, typename std::enable_if<sizeof(_Tp) == 2>::type> {
+struct bitops<_Tp, typename ::cuda::std::enable_if<sizeof(_Tp) == 2>::type> {
 
     static inline __host__ __device__ unsigned popcount(const _Tp & value) noexcept {
 #if defined(__CUDA_ARCH__)
@@ -58,7 +58,7 @@ struct bitops<_Tp, typename std::enable_if<sizeof(_Tp) == 2>::type> {
 };
 
 template<typename _Tp>
-struct bitops<_Tp, typename std::enable_if<sizeof(_Tp) == 4>::type> {
+struct bitops<_Tp, typename ::cuda::std::enable_if<sizeof(_Tp) == 4>::type> {
 
     static inline __host__ __device__ unsigned popcount(const _Tp & value) noexcept {
 #if defined(__CUDA_ARCH__)
@@ -102,7 +102,7 @@ struct bitops<_Tp, typename std::enable_if<sizeof(_Tp) == 4>::type> {
 };
 
 template<typename _Tp>
-struct bitops<_Tp, typename std::enable_if<sizeof(_Tp) == 8>::type> {
+struct bitops<_Tp, typename ::cuda::std::enable_if<sizeof(_Tp) == 8>::type> {
     static inline __host__ __device__ unsigned popcount(const _Tp & value) noexcept {
 #if defined(__CUDA_ARCH__)
         return __popc(value);

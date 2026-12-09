@@ -32,30 +32,32 @@ __device__ inline unsigned this_warp::leader(unsigned mask) noexcept {
 
 namespace detail {
 template<typename _Fn, typename... Args>
-__device__ static inline typename std::enable_if<std::is_void_v<std::invoke_result_t<_Fn, Args...>>>::type
-__single_thread(const unsigned & active_mask, _Fn && fn, Args &&... args) {
+__device__ static inline
+    typename ::cuda::std::enable_if<::cuda::std::is_void_v<::cuda::std::invoke_result_t<_Fn, Args...>>>::type
+    __single_thread(const unsigned & active_mask, _Fn && fn, Args &&... args) {
     if (active_mask == lanemask_eq()) {
-        fn(std::forward<Args>(args)...);
+        fn(::cuda::std::forward<Args>(args)...);
     } else {
         if (this_thread::is_leader(active_mask))
-            fn(std::forward<Args>(args)...);
+            fn(::cuda::std::forward<Args>(args)...);
         this_warp::sync(active_mask);
     }
 }
 
 template<typename _Fn, typename... Args>
-__device__ static inline typename std::enable_if<!std::is_void_v<std::invoke_result_t<_Fn, Args...>>,
-    std::invoke_result_t<_Fn, Args...>>::type
-__single_thread(const unsigned & active_mask, _Fn && fn, Args &&... args) {
+__device__ static inline
+    typename ::cuda::std::enable_if<!::cuda::std::is_void_v<::cuda::std::invoke_result_t<_Fn, Args...>>,
+        ::cuda::std::invoke_result_t<_Fn, Args...>>::type
+    __single_thread(const unsigned & active_mask, _Fn && fn, Args &&... args) {
     if (active_mask == lanemask_eq()) {
-        return fn(std::forward<Args>(args)...);
+        return fn(::cuda::std::forward<Args>(args)...);
     } else {
-        using return_type = std::invoke_result_t<_Fn, Args...>;
+        using return_type = ::cuda::std::invoke_result_t<_Fn, Args...>;
         unsigned char buffer[sizeof(return_type)];
         return_type * ret = reinterpret_cast<return_type *>(buffer);
 
         if (this_thread::is_leader(active_mask)) {
-            return_type tmp(fn(std::forward<Args>(args)...));
+            return_type tmp(fn(::cuda::std::forward<Args>(args)...));
             memcpy(ret, &tmp, sizeof(tmp));
         }
         return this_warp::shuffle(active_mask, *ret, this_warp::leader(active_mask));
@@ -65,15 +67,15 @@ __single_thread(const unsigned & active_mask, _Fn && fn, Args &&... args) {
 }
 
 template<typename _Fn, typename... Args>
-__device__ inline std::invoke_result_t<_Fn, Args...> this_warp::single_thread(
+__device__ inline ::cuda::std::invoke_result_t<_Fn, Args...> this_warp::single_thread(
     unsigned mask, _Fn && fn, Args &&... args) noexcept {
-    return detail::__single_thread(mask, std::forward<_Fn>(fn), std::forward<Args>(args)...);
+    return detail::__single_thread(mask, ::cuda::std::forward<_Fn>(fn), ::cuda::std::forward<Args>(args)...);
 }
 
 namespace detail {
 
 template<typename _Tp>
-__device__ static inline typename std::enable_if<sizeof(_Tp) == 4, _Tp>::type __shuffle(
+__device__ static inline typename ::cuda::std::enable_if<sizeof(_Tp) == 4, _Tp>::type __shuffle(
     unsigned active_mask, const _Tp & value, int leader) noexcept {
 #  if defined(GDAKIS_SW4166479)
     unsigned ret;
@@ -87,7 +89,7 @@ __device__ static inline typename std::enable_if<sizeof(_Tp) == 4, _Tp>::type __
 }
 
 template<typename _Tp>
-__device__ static inline typename std::enable_if<sizeof(_Tp) == 8, _Tp>::type __shuffle(
+__device__ static inline typename ::cuda::std::enable_if<sizeof(_Tp) == 8, _Tp>::type __shuffle(
     unsigned active_mask, const _Tp & value, int leader) noexcept {
 #  if defined(GDAKIS_SW4166479)
     unsigned high, low;
@@ -141,13 +143,13 @@ __device__ inline void __shuffle_copy<1>(
 }
 
 template<typename T>
-__device__ static inline typename std::enable_if<(sizeof(T) > 8), T>::type __shuffle(
+__device__ static inline typename ::cuda::std::enable_if<(sizeof(T) > 8), T>::type __shuffle(
     unsigned active_mask, const T & value, int leader) noexcept {
     unsigned char buffer[sizeof(T)];
     T * ret = reinterpret_cast<T *>(buffer);
     __shuffle_copy<sizeof(T)>(active_mask, reinterpret_cast<unsigned long *>(buffer),
         reinterpret_cast<const unsigned long *>(&value), leader);
-    return std::move(*ret);
+    return ::cuda::std::move(*ret);
 }
 
 __device__ static inline bool __shuffle(unsigned active_mask, bool value, int leader) noexcept {
@@ -173,7 +175,7 @@ __device__ inline _Tp this_warp::shuffle(unsigned mask, const _Tp & value, int i
 namespace detail {
 
 template<typename T>
-__device__ static inline typename std::enable_if<sizeof(T) == 4, T>::type __shuffle_xor(
+__device__ static inline typename ::cuda::std::enable_if<sizeof(T) == 4, T>::type __shuffle_xor(
     unsigned active_mask, T value, int leader) noexcept {
 #  if defined(GDAKIS_SW4166479)
     unsigned ret;
@@ -187,7 +189,7 @@ __device__ static inline typename std::enable_if<sizeof(T) == 4, T>::type __shuf
 }
 
 template<typename T>
-__device__ static inline typename std::enable_if<sizeof(T) == 8, T>::type __shuffle_xor(
+__device__ static inline typename ::cuda::std::enable_if<sizeof(T) == 8, T>::type __shuffle_xor(
     unsigned active_mask, T value, int leader) noexcept {
 #  if defined(GDAKIS_SW4166479)
     unsigned high, low;
@@ -215,7 +217,7 @@ __device__ inline _Tp this_warp::shuffle_xor(unsigned mask, const _Tp & value, i
 namespace detail {
 
 template<typename T>
-__device__ static inline typename std::enable_if<sizeof(T) == 4, T>::type __shuffle_up(
+__device__ static inline typename ::cuda::std::enable_if<sizeof(T) == 4, T>::type __shuffle_up(
     unsigned active_mask, T value, int leader) noexcept {
 #  if defined(GDAKIS_SW4166479)
     unsigned ret;
@@ -229,7 +231,7 @@ __device__ static inline typename std::enable_if<sizeof(T) == 4, T>::type __shuf
 }
 
 template<typename T>
-__device__ static inline typename std::enable_if<sizeof(T) == 8, T>::type __shuffle_up(
+__device__ static inline typename ::cuda::std::enable_if<sizeof(T) == 8, T>::type __shuffle_up(
     unsigned active_mask, T value, int leader) {
 #  if defined(GDAKIS_SW4166479)
     unsigned high, low;
@@ -257,7 +259,7 @@ __device__ inline _Tp this_warp::shuffle_up(unsigned mask, const _Tp & value, in
 namespace detail {
 
 template<typename _Tp>
-__device__ static inline std::enable_if_t<sizeof(_Tp) == 4, unsigned> __match(
+__device__ static inline ::cuda::std::enable_if_t<sizeof(_Tp) == 4, unsigned> __match(
     unsigned active_mask, const _Tp & value) noexcept {
 #  if defined(GDAKIS_SW4166479)
     unsigned ret;
@@ -271,7 +273,7 @@ __device__ static inline std::enable_if_t<sizeof(_Tp) == 4, unsigned> __match(
 }
 
 template<typename _Tp>
-__device__ static inline std::enable_if_t<sizeof(_Tp) == 8, unsigned> __match(
+__device__ static inline ::cuda::std::enable_if_t<sizeof(_Tp) == 8, unsigned> __match(
     unsigned active_mask, const _Tp & value) noexcept {
 #  if defined(GDAKIS_SW4166479)
     unsigned ret;

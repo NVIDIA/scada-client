@@ -6,6 +6,16 @@
 #ifndef PSA_TRAITS_RESULT
 #define PSA_TRAITS_RESULT
 
+#if __has_include(<cuda/std/type_traits>)
+#  include <cuda/std/type_traits>
+#else
+#  include <type_traits>
+namespace cuda::std {
+using ::std::invoke_result_t;
+using ::std::is_convertible_v;
+}
+#endif
+
 namespace psa { namespace traits { namespace result {
 
 template<typename>
@@ -23,7 +33,7 @@ struct ok_output;
 template<typename _Fn, template<typename, typename, typename...> typename _Result, typename _Ok, typename _Err,
     typename... Args>
 struct ok_output<_Fn, _Result<_Ok, _Err, Args...>> {
-    using value_type = typename std::invoke_result_t<_Fn, _Ok>;
+    using value_type = typename cuda::std::invoke_result_t<_Fn, _Ok>;
     using ok_type = typename input<value_type>::ok_type;
     using err_type = typename input<value_type>::err_type;
 };
@@ -33,7 +43,7 @@ struct err_output;
 template<typename _Fn, template<typename, typename, typename...> typename _Result, typename _Ok, typename _Err,
     typename... Args>
 struct err_output<_Fn, _Result<_Ok, _Err, Args...>> {
-    using value_type = typename std::invoke_result_t<_Fn, _Err>;
+    using value_type = typename cuda::std::invoke_result_t<_Fn, _Err>;
     using ok_type = typename input<value_type>::ok_type;
     using err_type = typename input<value_type>::err_type;
 };
@@ -43,7 +53,7 @@ struct require_same_err {
     using in = input<_Result>;
     using out = ok_output<_Fn, _Result>;
 
-    static_assert(std::is_convertible_v<typename in::err_type, typename out::err_type>, "Invalid _Err type");
+    static_assert(cuda::std::is_convertible_v<typename in::err_type, typename out::err_type>, "Invalid _Err type");
     using type = typename out::value_type;
 };
 
@@ -52,7 +62,7 @@ struct require_same_ok {
     using in = input<_Result>;
     using out = err_output<_Fn, _Result>;
 
-    static_assert(std::is_convertible_v<typename in::ok_type, typename out::ok_type>, "Invalid _Ok type");
+    static_assert(cuda::std::is_convertible_v<typename in::ok_type, typename out::ok_type>, "Invalid _Ok type");
     using type = typename out::value_type;
 };
 

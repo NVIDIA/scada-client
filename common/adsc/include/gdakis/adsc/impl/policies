@@ -10,46 +10,46 @@ GDAKIS_ADSC_UNIT(policies) {
 
 template<typename... Args>
 __host__ __device__ inline policies_type<Args...>::policies_type(Args &&... args) noexcept
-    : policies_(std::make_tuple(std::forward<Args>(args)...)) {}
+    : policies_(::cuda::std::make_tuple(::cuda::std::forward<Args>(args)...)) {}
 
 template<typename... Args>
 __host__ __device__ inline auto policies_type<Args...>::miss() const noexcept {
-    return std::get<static_cast<unsigned>(policy_offsets::miss)>(policies_);
+    return ::cuda::std::get<static_cast<unsigned>(policy_offsets::miss)>(policies_);
 }
 
 template<typename... Args>
 __host__ __device__ inline auto policies_type<Args...>::evict() const noexcept {
-    return std::get<static_cast<unsigned>(policy_offsets::evict)>(policies_);
+    return ::cuda::std::get<static_cast<unsigned>(policy_offsets::evict)>(policies_);
 }
 
 template<typename... Args>
 __host__ __device__ inline auto policies_type<Args...>::victim() const noexcept {
-    return std::get<static_cast<unsigned>(policy_offsets::victim)>(policies_);
+    return ::cuda::std::get<static_cast<unsigned>(policy_offsets::victim)>(policies_);
 }
 
 template<typename... Args>
 __host__ __device__ inline auto policies_type<Args...>::key_to_cl_id() const noexcept {
-    return std::get<static_cast<unsigned>(policy_offsets::key_to_cl_id)>(policies_);
+    return ::cuda::std::get<static_cast<unsigned>(policy_offsets::key_to_cl_id)>(policies_);
 }
 
 template<typename... Args>
 __host__ __device__ inline auto policies_type<Args...>::key_to_cl_offset() const noexcept {
-    return std::get<static_cast<unsigned>(policy_offsets::key_to_cl_offset)>(policies_);
+    return ::cuda::std::get<static_cast<unsigned>(policy_offsets::key_to_cl_offset)>(policies_);
 }
 
 template<typename... Args>
 __host__ __device__ inline auto policies_type<Args...>::cl_to_set() const noexcept {
-    return std::get<static_cast<unsigned>(policy_offsets::cl_to_set)>(policies_);
+    return ::cuda::std::get<static_cast<unsigned>(policy_offsets::cl_to_set)>(policies_);
 }
 
 template<typename... Args>
 __host__ __device__ inline auto policies_type<Args...>::nth_key_of_cl() const noexcept {
-    return std::get<static_cast<unsigned>(policy_offsets::nth_key_of_cl)>(policies_);
+    return ::cuda::std::get<static_cast<unsigned>(policy_offsets::nth_key_of_cl)>(policies_);
 }
 
 template<typename... Args>
 __host__ __device__ inline auto make_policies(Args &&... args) noexcept {
-    return policies_type<Args...>(std::forward<Args>(args)...);
+    return policies_type<Args...>(::cuda::std::forward<Args>(args)...);
 }
 
 }}

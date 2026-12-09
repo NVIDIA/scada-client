@@ -8,6 +8,15 @@
 
 //! @file scada/swap/pointer
 
+#if __has_include(<cuda/std/cstddef>)
+#  include <cuda/std/cstddef>
+#else
+#  include <cstddef>
+namespace cuda::std {
+using ::std::size_t;
+}
+#endif
+
 #include <scada/swap/__cuda_compat>
 
 #include <scada/__scada_swap_version>
@@ -43,7 +52,7 @@ public:
     //! @brief Operator to add an offset to the pointer
     //! @param i Offset to add to the pointer
     //! @return Pointer pointing to the data at index+i
-    __host__ __device__ constexpr pointer_type operator+(const std::size_t & i) const noexcept;
+    __host__ __device__ constexpr pointer_type operator+(const ::cuda::std::size_t & i) const noexcept;
 
     //! @brief Inequality comparison operator to compare against another pointer
     //! @param rhs Other pointer to compare against

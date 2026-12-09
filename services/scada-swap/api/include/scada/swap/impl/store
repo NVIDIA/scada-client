@@ -260,7 +260,12 @@ result<typename store<_Domain>::template slab<_Tp>> store<_Domain>::alloc(std::s
 
 template<io::socket::domain _Domain>
 void store<_Domain>::free_slab(slab_id_type id) noexcept {
-    autobatch_.get()->push([&](wqe_type & wqe) {
+    auto * autobatch = autobatch_.get();
+    if (autobatch == nullptr) {
+        SWAP_LOG(LOCSTR, "cannot free slab through an empty autobatch handle");
+        return;
+    }
+    autobatch->push([&](wqe_type & wqe) {
         wqe.op_ = operation::free;
         wqe.free_.id_ = id;
     });

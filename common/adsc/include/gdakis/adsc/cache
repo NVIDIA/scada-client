@@ -1,12 +1,46 @@
 /*
- * SPDX-FileCopyrightText: Copyright (c) 2023-2025 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+ * SPDX-FileCopyrightText: Copyright (c) 2023-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
  * SPDX-License-Identifier: Apache-2.0
  */
 
 #ifndef GDAKIS_ADSC_CACHE
 #define GDAKIS_ADSC_CACHE
 
-#include <cstddef>
+#if __has_include(<cuda/std/cstddef>)
+#  include <cuda/std/cstddef>
+#  include <cuda/std/cstdint>
+#  include <cuda/std/type_traits>
+#  include <cuda/std/utility>
+#else
+#  include <cstddef>
+#  include <type_traits>
+#  include <utility>
+namespace cuda::std {
+using ::std::conditional_t;
+using ::std::declval;
+using ::std::false_type;
+using ::std::is_same_v;
+using ::std::size_t;
+using ::std::true_type;
+using ::std::void_t;
+}
+#endif
+#if __has_include(<cerrno>)
+#  include <cerrno>
+#else
+#  if !defined(ENOENT)
+#    define ENOENT 2
+#  endif
+#  if !defined(EAGAIN)
+#    define EAGAIN 11
+#  endif
+#  if !defined(EBUSY)
+#    define EBUSY 16
+#  endif
+#  if !defined(EINVAL)
+#    define EINVAL 22
+#  endif
+#endif
 #include <gdakis/adsc/__adsc_cuda_compat>
 #include <gdakis/adsc/__adsc_version>
 #include <gdakis/adsc/cl_reference>
@@ -15,7 +49,9 @@
 #include <gdakis/atomic>
 #include <gdakis/cuda/regs>
 #include <gdakis/seqlock>
-#include <gdakis/umem/mem>
+#if !defined(__CUDACC_RTC__)
+#  include <gdakis/umem/mem>
+#endif // !__CUDACC_RTC__
 #include <psa/result>
 
 #if defined(__CUDACC__) or defined(__DOXYGEN__)
@@ -46,8 +82,8 @@ public:
     using meta_type = typename cl_ref_type::meta_type;
     using set_meta_type = typename cl_ref_type::set_meta_type;
     using cl_id_type = typename cl_ref_type::cl_id_type;
-    constexpr static std::size_t cl_size = cl_ref_type::cl_size;
-    constexpr static std::size_t num_ways = _Ways;
+    constexpr static ::cuda::std::size_t cl_size = cl_ref_type::cl_size;
+    constexpr static ::cuda::std::size_t num_ways = _Ways;
 
     constexpr static cl_id_type invalid_cl_id = cl_ref_type::invalid_cl_id();
 
@@ -60,6 +96,7 @@ public:
     template<typename _Tp>
     using result = psa::result<_Tp, int>;
 
+#if !defined(__CUDACC_RTC__)
     template<typename _Allocator>
     class handle {
     public:
@@ -93,10 +130,11 @@ public:
         meta_type * get_meta() const noexcept;
         set_meta_type * get_set_meta() const noexcept;
     };
+#endif // !__CUDACC_RTC__
 
 protected:
-    std::size_t num_cls_;
-    std::size_t num_sets_;
+    ::cuda::std::size_t num_cls_;
+    ::cuda::std::size_t num_sets_;
     seqlock * set_seqlocks_;
     seqlock * cl_seqlocks_;
     unsigned * set_cnts_;
@@ -116,10 +154,10 @@ protected:
 public:
     __host__ __device__ cache() = delete;
 
-    __host__ __device__ cache(std::size_t, val_type *, cl_id_type *, meta_type *, set_meta_type *, cl_ref_type *,
-        seqlock *, seqlock *, unsigned *) noexcept;
+    __host__ __device__ cache(::cuda::std::size_t, val_type *, cl_id_type *, meta_type *, set_meta_type *,
+        cl_ref_type *, seqlock *, seqlock *, unsigned *) noexcept;
 
-    __host__ __device__ std::size_t num_cls() const noexcept;
+    __host__ __device__ ::cuda::std::size_t num_cls() const noexcept;
 
     __host__ __device__ cl_ref_type & cl_ref(const set_id_type, const unsigned) noexcept;
 
@@ -143,7 +181,7 @@ public:
 
     __host__ __device__ seqlock & set_seqlock(const set_id_type) noexcept;
 
-    __host__ __device__ val_type * val(const set_id_type, unsigned, std::size_t) noexcept;
+    __host__ __device__ val_type * val(const set_id_type, unsigned, ::cuda::std::size_t) noexcept;
 
     __host__ __device__ void invalidate_cl(cl_ref_type &) const noexcept;
 
@@ -185,9 +223,10 @@ public:
     //! @param way Way within the set
     //! @param dst Destination buffer pointer
     //! @param bytes Number of bytes to copy
+    //! @param offset Starting element within the cache line
     template<typename _Group>
     __device__ void copy_cl_data(const _Group & group, const set_id_type set_id, const unsigned way, val_type * dst,
-        const size_t bytes) noexcept;
+        const size_t bytes, const unsigned offset = 0) noexcept;
 
     //! @brief Async cache line acquisition for async I/O
     //! @tparam _Group Cooperative group type
@@ -200,7 +239,7 @@ public:
     //! @param is_cache_hit Output: true if cache hit, false if miss (I/O needed)
     //! @param policies Access policies (key_to_cl_id, cl_to_set, etc.)
     //! @param victim_process Victim handler callback
-    //! @return 0 on success (with CL lock held), error code on failure
+    //! @return 0 with CL lock held, -EAGAIN on contention without locks, otherwise a victim error
     template<typename _Group, typename _Access_Policies, typename _Victim_Processing>
     __device__ int access_async_group(const _Group & group, const cl_id_type & cl_id, set_id_type & set_id,
         unsigned & way, bool & is_cache_hit, const _Access_Policies & policies,
@@ -293,9 +332,11 @@ protected:
     __device__ unsigned __evict_group(const _Group &, const set_id_type, const _Access_Policies &) noexcept;
 #endif
 
+#if !defined(__CUDACC_RTC__)
 public:
     template<typename _Allocator>
     static inline handle<_Allocator> build(std::size_t, typename _CL_Ref::val_type *) noexcept;
+#endif // !__CUDACC_RTC__
 };
 
 }}

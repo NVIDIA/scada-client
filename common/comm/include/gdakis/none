@@ -7,7 +7,14 @@
 #define GDAKIS_COMM_NONE
 
 #include <gdakis/__comm_cuda_compat>
-#include <type_traits>
+#if __has_include(<cuda/std/type_traits>)
+#  include <cuda/std/type_traits>
+#else
+#  include <type_traits>
+namespace cuda::std {
+using ::std::is_empty_v;
+}
+#endif
 
 //! @file gdakis/comm/none
 
@@ -21,7 +28,7 @@ struct none_type {
     template<typename... Args>
     inline void set(Args &&... args) noexcept {};
 };
-static_assert(std::is_empty_v<none_type>, "Non-zero None Type");
+static_assert(::cuda::std::is_empty_v<none_type>, "Non-zero None Type");
 
 }
 

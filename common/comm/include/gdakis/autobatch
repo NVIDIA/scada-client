@@ -5,6 +5,21 @@
 
 #ifndef GDAKIS_AUTOBATCH
 #define GDAKIS_AUTOBATCH
+#if __has_include(<cuda/std/array>)
+#  include <cuda/std/array>
+#  include <cuda/std/cstddef>
+#  include <cuda/std/utility>
+#else
+#  include <array>
+namespace cuda::std {
+using ::std::array;
+using ::std::forward;
+using ::std::index_sequence;
+using ::std::make_index_sequence;
+using ::std::size_t;
+}
+#endif
+
 #include "impl/buffer"
 #include <gdakis/__comm_cuda_compat>
 
@@ -15,7 +30,7 @@ class autobatch {
 private:
     static constexpr unsigned array_size = _NumBuffers;
     using buffer_type = buffer<_Tp, _Sco>;
-    using array_type = std::array<buffer_type, _NumBuffers>;
+    using array_type = ::cuda::std::array<buffer_type, _NumBuffers>;
 
     array_type buffers_;
     unsigned current_buffer_;
@@ -28,8 +43,8 @@ private:
     };
 
     // Helper function to build array of buffers
-    template<typename _Fn, std::size_t... _I>
-    static inline __host__ __device__ array_type __build_array(_Fn && fn, std::index_sequence<_I...>) noexcept;
+    template<typename _Fn, ::cuda::std::size_t... _I>
+    static inline __host__ __device__ array_type __build_array(_Fn && fn, ::cuda::std::index_sequence<_I...>) noexcept;
 
 public:
     inline __host__ __device__ static constexpr unsigned number_of_buffers() noexcept;

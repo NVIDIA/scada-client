@@ -23,8 +23,7 @@ for linkage in static shared; do
     -DCMAKE_CUDA_ARCHITECTURES="${CMAKE_CUDA_ARCHITECTURES:-90}" \
     -DCMAKE_BUILD_TYPE=Release
   cmake --build "${case_dir}/build" --parallel "${SCADA_BUILD_JOBS:-2}"
-  # Run the framing check once. Shared CUDA libraries cannot be loaded on the
-  # driverless compile runners, where both application probes remain build-only.
+  # Run the framing and NVRTC checks once. The application probes stay build-only.
   if [[ "${linkage}" == static ]]; then
     ctest --test-dir "${case_dir}/build" --output-on-failure
   fi

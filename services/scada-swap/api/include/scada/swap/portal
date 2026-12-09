@@ -8,12 +8,25 @@
 
 //! @file scada/swap/portal
 
-#include <bit>
+#if !defined(__CUDACC_RTC__)
+#  include <bit>
+#endif
+#if __has_include(<cuda/std/limits>)
+#  include <cuda/std/limits>
+#else
+#  include <limits>
+namespace cuda::std {
+using ::std::numeric_limits;
+}
+#endif
 
 #include <scada/__scada_swap_version>
 #include <scada/swap/__cuda_compat>
-#include <scada/swap/__swap_log>
+#if !defined(__CUDACC_RTC__)
+#  include <scada/swap/__swap_log>
+#endif
 #include <scada/swap/apply_sm>
+#include <scada/swap/detail/portal_transfer_legacy>
 #include <scada/swap/pointer>
 #include <scada/swap/reference>
 #include <scada/swap/types>
@@ -25,6 +38,19 @@
 #include <gdakis/adsc/cache>
 
 #include <cuda/std/mdspan>
+#if __has_include(<cerrno>)
+#  include <cerrno>
+#else
+#  if !defined(EIO)
+#    define EIO 5
+#  endif
+#  if !defined(EINVAL)
+#    define EINVAL 22
+#  endif
+#  if !defined(EAGAIN)
+#    define EAGAIN 11
+#  endif
+#endif
 
 SCADA_SWAP_SIMPLE_NS {
 
@@ -42,20 +68,26 @@ class slab;
 //! \cond SCADA_SWAP_INTERNAL_DETAIL
 namespace detail {
 
-constexpr std::size_t min_access_granularity = 512;
-constexpr std::size_t max_access_granularity = 16 * 1024 * 1024;
+constexpr ::cuda::std::size_t min_access_granularity = 512;
+constexpr ::cuda::std::size_t max_access_granularity = 16 * 1024 * 1024;
 
-template<std::size_t Value, std::size_t Current>
+template<::cuda::std::size_t Value, ::cuda::std::size_t Current>
 struct largest_power_of_two_divisor {
     static_assert((Current & (Current - 1)) == 0, "Current must be a power of two");
-    static constexpr std::size_t value
+    static constexpr ::cuda::std::size_t value
         = (Value % Current == 0) ? Current : largest_power_of_two_divisor<Value, Current / 2>::value;
 };
 
-template<std::size_t Value>
+template<::cuda::std::size_t Value>
 struct largest_power_of_two_divisor<Value, min_access_granularity> {
-    static constexpr std::size_t value = min_access_granularity;
+    static constexpr ::cuda::std::size_t value = min_access_granularity;
 };
+
+template<unsigned _Ways>
+inline constexpr bool valid_cache_geometry(::cuda::std::size_t num_cls) noexcept {
+    static_assert(_Ways > 0, "Portal cache associativity must be positive");
+    return num_cls >= _Ways && num_cls % _Ways == 0;
+}
 
 } // namespace detail
 //! \endcond
@@ -73,29 +105,32 @@ struct portal_traits;
 //! @tparam _Device GDAKIS device where this portal will execute
 //! @tparam _NumBuffers The number of autobatch buffers
 //! @tparam _Ways Number of ways in the cache
-template<typename _Tp, std::size_t _CL_Size, device_type _Device, thread_scope _Sco = thread_scope_device,
-    std::size_t _NumBuffers = 2, unsigned _Ways = 32>
+template<typename _Tp, ::cuda::std::size_t _CL_Size, device_type _Device, thread_scope _Sco = thread_scope_device,
+    ::cuda::std::size_t _NumBuffers = 2, unsigned _Ways = 32>
 class portal {
+    static_assert(_CL_Size > 0, "Portal cache line must contain at least one element");
+    static_assert(_Ways > 0, "Portal cache associativity must be positive");
+
 public:
     //! @brief Data type for indexing the data in a store
     struct index_type {
         //! @brief Offset into the slab in terms of number of _Tp elements
-        std::uint64_t offset : 48;
+        ::cuda::std::uint64_t offset : 48;
         //! @brief Slab id
-        std::uint64_t id : 16;
+        ::cuda::std::uint64_t id : 16;
 
         //! @brief Operator to add to the offset of the index
         //!
         //! @param i Number of elements to add to the offset of the index
         //! @return Index with incremented offset
-        __host__ __device__ constexpr index_type operator+(const std::size_t i) const noexcept;
+        __host__ __device__ constexpr index_type operator+(const ::cuda::std::size_t i) const noexcept;
 
         //! @brief Invalid value for the index type
         __host__ __device__ constexpr static index_type invalid() noexcept;
 
         //! @brief Operator to convert the index type to a 64-bit integer
         //! @return 64-bit integer representation of the index
-        __host__ __device__ constexpr operator std::uint64_t() const noexcept;
+        __host__ __device__ constexpr operator ::cuda::std::uint64_t() const noexcept;
     };
     //! @brief Value data type
     using value_type = _Tp;
@@ -103,12 +138,12 @@ public:
     using reference_type = ::scada::swap::reference_type<portal>;
 
     //! @brief Number of elements of _Tp type in a cache line
-    constexpr static std::size_t cl_size = _CL_Size;
+    constexpr static ::cuda::std::size_t cl_size = _CL_Size;
 
-    constexpr static std::size_t compute_access_granularity() {
+    constexpr static ::cuda::std::size_t compute_access_granularity() {
         // Choose the largest supported granularity that divides the cache line size in bytes.
         // Supported granularities include every power-of-two from 512B up to 16MB plus 3KB for 512-LBA namespaces.
-        constexpr std::size_t total_bytes = sizeof(value_type) * cl_size;
+        constexpr ::cuda::std::size_t total_bytes = sizeof(value_type) * cl_size;
         if constexpr ((total_bytes % 4096) != 0 && (total_bytes % 3072) == 0) {
             return 3072;
         }
@@ -116,11 +151,11 @@ public:
     }
 
     //! @brief Access granularity in bytes (any power-of-two from 512B to 16MB plus 3KB)
-    constexpr static std::size_t access_granularity = compute_access_granularity();
+    constexpr static ::cuda::std::size_t access_granularity = compute_access_granularity();
     //! @brief Alignment for the cache line object (keep power-of-two for C++/DMA compatibility)
     //! \hideinitializer
     // Keep 3K aligned to the nearest power-of-two for DMA/C++ alignment rules.
-    constexpr static std::size_t access_alignment = (access_granularity == 3072) ? 1024 : access_granularity;
+    constexpr static ::cuda::std::size_t access_alignment = (access_granularity == 3072) ? 1024 : access_granularity;
     //! @brief Aligned cache line data type
     struct alignas(access_alignment) cl_type {
         value_type vals_[cl_size];
@@ -140,19 +175,25 @@ public:
 public:
     //! @brief Specialized ADSC cache type
     using adsc_type = gdakis::adsc::cache<_Sco, adsc_cl_ref_type, ways>;
+#if !defined(__CUDACC_RTC__)
     //! @brief Handle type for the specialized ADSC
     using adsc_handle = typename adsc_type::template handle<typename portal_traits<_Device>::allocator_type>;
+#endif // !__CUDACC_RTC__
 
     //! @brief Specialized autobatch type for portal to use to access data in the store
     using autobatch_type
         = gdakis::comm::ipc::autobatch<typename portal_traits<_Device>::allocator_type, wqe_type, _Sco, _NumBuffers>;
+#if !defined(__CUDACC_RTC__)
     //! @brief Handle type for the specialized autobatch
     using autobatch_handle = typename autobatch_type::handle;
+#endif // !__CUDACC_RTC__
     //! @brief Speciailized io buffer pool type to use for data transfers
     using io_buffer_pool_type = gdakis::comm::ipc::io_buffer_pool<cl_type, status_type>;
+#if !defined(__CUDACC_RTC__)
     //! @brief Handle type for the io buffer pool type
     using io_buffer_pool_handle =
         typename io_buffer_pool_type::template handle<typename portal_traits<_Device>::allocator_type>;
+#endif // !__CUDACC_RTC__
 
     //! @brief Accessor type to enable mdspan to access data through the portal
     class accessor {
@@ -167,15 +208,16 @@ public:
         //! @param p Pointer to the backing data
         //! @param i Index to access
         //! @return Reference to the data at index i with pointer p
-        __host__ __device__ constexpr reference access(data_handle_type p, std::size_t i) const noexcept;
+        __host__ __device__ constexpr reference access(data_handle_type p, ::cuda::std::size_t i) const noexcept;
 
-        __host__ __device__ constexpr data_handle_type offset(data_handle_type p, std::size_t i) const noexcept;
+        __host__ __device__ constexpr data_handle_type offset(data_handle_type p, ::cuda::std::size_t i) const noexcept;
     };
 
     //! @brief Specialized mdspan type
-    using span = cuda::std::mdspan<_Tp, cuda::std::extents<std::size_t, cuda::std::dynamic_extent>,
+    using span = cuda::std::mdspan<_Tp, cuda::std::extents<::cuda::std::size_t, cuda::std::dynamic_extent>,
         cuda::std::layout_right, accessor>;
 
+#if !defined(__CUDACC_RTC__)
     //! @brief Handle type that holds the portal resources
     class handle_type {
     protected:
@@ -211,14 +253,26 @@ public:
         //! @param order Memory order to specify the type of synchronziation operation. Acquire will cause a cache invalidation and Release will cause a cache flush.
         void sync(const gdakis::memory_order order) const noexcept;
     };
+#endif // !__CUDACC_RTC__
 
 protected:
     friend class handle_type;
 
-    //! @brief Pointer to the autobatch the portal uses to communciate to server
-    autobatch_type * autobatch_;
-    //! @brief Pointer to the io buffer pool the portal uses for sharing data with server
-    io_buffer_pool_type io_pool_;
+    using transfer_type = detail::portal_transfer_legacy<autobatch_type, io_buffer_pool_type, _Sco,
+        sizeof(value_type) * cl_size, access_granularity>;
+    transfer_type transfer_;
+    template<bool Synchronous = false>
+    __host__ __device__ int begin_transfer(
+        detail::portal_transfer_direction direction, unsigned line, index_type index) noexcept {
+        constexpr ::cuda::std::uint64_t bytes = sizeof(value_type) * cl_size;
+        if (index.offset > ::cuda::std::numeric_limits<::cuda::std::uint64_t>::max() / bytes)
+            return -EINVAL;
+        if constexpr (Synchronous)
+            return transfer_.transfer_sync(
+                direction, line, index.id, index.offset * bytes, bytes, min_backoff_, max_backoff_);
+        else
+            return transfer_.begin(direction, line, index.id, index.offset * bytes, bytes);
+    }
     //! @brief Pointer to the ADSC cache the portal uses to cache the data
     adsc_type * adsc_;
 
@@ -305,6 +359,7 @@ public:
 #if defined(__CUDACC__) or defined(__DOXYGEN__)
 
     //! @brief Cooperative async apply API - threads help each other process work items (scratch buffer pattern)
+    //! Failed elements skip their callback. Issued work drains before every lane returns the same error.
     //! @tparam _Cg Group type
     //! @tparam _Fn Callback function type
     //! @param group Group of threads that participate in the collective
@@ -319,6 +374,7 @@ public:
         _Tp * scratch_buffers, _Fn && callback, bool active) noexcept;
 
     //! @brief Cooperative async apply_target API - threads help each other process work items (destination buffer pattern)
+    //! Failed elements skip their callback. Issued work drains before every lane returns the same error.
     //! @tparam TILESIZE Tile size (must match the cooperative group size)
     //! @tparam BLOCKSIZE Block size (threads per block)
     //! @tparam _Cg Group type
@@ -347,10 +403,10 @@ private:
 
     //! @brief Check if async I/O has completed
     //! @param state State for this request
-    //! @return true if I/O complete, false if still pending
+    //! @return true if terminal (state.error records failure), false if still pending
     __device__ bool check_io_completion(apply_sm::state_t & state) noexcept;
 
-    //! @brief Release cache line lock (only unlocks, does not copy data)
+    //! @brief Leader-only completion retirement and cache line unlock
     //! @tparam _Cg Group type
     //! @param group Group of threads
     //! @param state State for this request
@@ -360,6 +416,7 @@ private:
 public:
 #endif
 
+#if !defined(__CUDACC_RTC__)
     //! @brief Build a portal for accessing a store
     //! @tparam _Store Store type
     //! @param store Store which the portal will access
@@ -368,6 +425,7 @@ public:
     //! @return Result type with a handle to the portal on success and error otherwise
     template<typename _Store>
     static inline result<handle_type> build(_Store & store, std::size_t size, std::size_t num_cls) noexcept;
+#endif // !__CUDACC_RTC__
 
     //! @brief Direct access to autobatch for testing - bypasses cache completely
     //! @tparam _Fn Function object type
@@ -375,13 +433,13 @@ public:
     //! @return Result type with error code if failed
     template<typename _Fn>
     __host__ __device__ result<none_type> push_direct(_Fn && fn) noexcept {
-        autobatch_->push(std::forward<_Fn>(fn));
+        transfer_.legacy_push(::cuda::std::forward<_Fn>(fn));
         return result<none_type>::ok<>();
     }
 
     //! @brief Get direct access to io pool for testing
     //! @return Reference to the io pool
-    __host__ __device__ io_buffer_pool_type & get_io_pool() noexcept { return io_pool_; }
+    __host__ __device__ io_buffer_pool_type & get_io_pool() noexcept { return transfer_.legacy_pool(); }
 };
 
 }

@@ -5,7 +5,14 @@ SPDX-License-Identifier: Apache-2.0
 
 # Changelog
 
-## Unreleased
+## 0.6.1
+
+- Fix cooperative portal transfers, cache geometry validation and store cleanup.
+- Support compiling portal kernels with CUDA Runtime Compilation (NVRTC).
+- Update shared cache, IPC, result, memory and synchronization headers for
+  cooperative access and NVRTC.
+
+## Initial release
 
 - Initial source distribution of client APIs, service contracts and utilities
   under Apache-2.0.

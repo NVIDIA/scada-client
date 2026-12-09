@@ -5,10 +5,13 @@
 #ifndef GDAKIS_IPC_IMPL_IO_BUFFER_POOL
 #define GDAKIS_IPC_IMPL_IO_BUFFER_POOL
 
-#include <gdakis/__comm_log>
-#include <iostream>
+#if !defined(__CUDACC_RTC__)
+#  include <gdakis/__comm_log>
+#  include <iostream>
+#endif
 namespace gdakis::comm::ipc {
 
+#if !defined(__CUDACC_RTC__)
 template<typename _Td, typename _Ts, thread_scope _Sco>
 template<typename _Allocator>
 inline io_buffer_pool<_Td, _Ts, _Sco>::handle<_Allocator>::handle(
@@ -115,6 +118,7 @@ inline auto io_buffer_pool<_Td, _Ts, _Sco>::handle<_Allocator>::send_to_server(_
     return ack.status == gdakis::comm::status_type::ok ? result_type::template ok<>()
                                                        : result_type::err(static_cast<int>(ack.status));
 }
+#endif // !__CUDACC_RTC__
 
 template<typename _Td, typename _Ts, thread_scope _Sco>
 io_buffer_pool<_Td, _Ts, _Sco>::io_buffer_pool(
@@ -126,22 +130,23 @@ io_buffer_pool<_Td, _Ts, _Sco>::io_buffer_pool(
       is_dma_(is_dma) {}
 
 template<typename _Td, typename _Ts, thread_scope _Sco>
-inline int io_buffer_pool<_Td, _Ts, _Sco>::id() const noexcept {
+inline __host__ __device__ int io_buffer_pool<_Td, _Ts, _Sco>::id() const noexcept {
     return id_;
 }
 
 template<typename _Td, typename _Ts, thread_scope _Sco>
-inline unsigned io_buffer_pool<_Td, _Ts, _Sco>::number_of_blocks() const noexcept {
+inline __host__ __device__ unsigned io_buffer_pool<_Td, _Ts, _Sco>::number_of_blocks() const noexcept {
     return num_blocks_;
 }
 
 template<typename _Td, typename _Ts, thread_scope _Sco>
-inline _Td * io_buffer_pool<_Td, _Ts, _Sco>::data() const noexcept {
+inline __host__ __device__ _Td * io_buffer_pool<_Td, _Ts, _Sco>::data() const noexcept {
     return data_;
 }
 
 template<typename _Td, typename _Ts, thread_scope _Sco>
-inline typename io_buffer_pool<_Td, _Ts, _Sco>::status_type * io_buffer_pool<_Td, _Ts, _Sco>::status() const noexcept {
+inline __host__ __device__ typename io_buffer_pool<_Td, _Ts, _Sco>::status_type *
+io_buffer_pool<_Td, _Ts, _Sco>::status() const noexcept {
     return status_;
 }
 

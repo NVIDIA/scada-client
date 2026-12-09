@@ -6,9 +6,23 @@
 #ifndef GDAKIS_IMPL_SPINBAR
 #define GDAKIS_IMPL_SPINBAR
 
+#if __has_include(<cuda/std/limits>)
+#  include <cuda/std/limits>
+#  include <cuda/std/utility>
+#else
+#  include <limits>
+#  include <utility>
+namespace cuda::std {
+using ::std::move;
+using ::std::numeric_limits;
+}
+#endif
 #include <gdakis/thread>
-#include <gdakis/umem/cpu>
-#include <gdakis/umem/cuda>
+
+#if !defined(__CUDACC_RTC__)
+#  include <gdakis/umem/cpu>
+#  include <gdakis/umem/cuda>
+#endif
 
 GDAKIS_UTILS_SIMPLE_NS {
 GDAKIS_UTILS_UNIT(spinbar) {
@@ -61,13 +75,13 @@ __host__ __device__ inline typename spinbar<_Sco>::arrival_token spinbar<_Sco>::
 
 template<thread_scope _Sco>
 __host__ __device__ inline bool spinbar<_Sco>::wait(arrival_token && token) const noexcept {
-    return __wait(std::move(token));
+    return __wait(::cuda::std::move(token));
 }
 
 template<thread_scope _Sco>
 __host__ __device__ inline bool spinbar<_Sco>::arrive_and_wait() noexcept {
     auto token = arrive();
-    return wait(std::move(token));
+    return wait(::cuda::std::move(token));
 }
 
 template<thread_scope _Sco>
@@ -76,6 +90,7 @@ __host__ __device__ inline void spinbar<_Sco>::arrive_and_drop() noexcept {
     arrive();
 }
 
+#if !defined(__CUDACC_RTC__)
 namespace detail {
 
 template<typename>
@@ -89,7 +104,7 @@ struct __spinbar_cancel<umem::cpu> {
     }
 };
 
-#if __has_include(<cuda_runtime_api.h>)
+#  if __has_include(<cuda_runtime_api.h>)
 template<>
 struct __spinbar_cancel<umem::cuda> {
     inline bool operator()(atomic<bool, thread_scope_system> & flag, cudaStream_t cuda_stream = 0) const noexcept {
@@ -102,7 +117,7 @@ struct __spinbar_cancel<umem::cuda> {
         return cuda_ret == cudaSuccess;
     }
 };
-#endif
+#  endif
 
 }
 
@@ -111,10 +126,11 @@ template<typename _Allocator, typename... Args>
 bool spinbar<_Sco>::cancel(Args &&... args) noexcept {
     return detail::__spinbar_cancel<_Allocator>()(cancelled_, std::forward<Args>(args)...);
 }
+#endif // !__CUDACC_RTC__
 
 template<thread_scope _Sco>
 __host__ __device__ unsigned constexpr spinbar<_Sco>::max() noexcept {
-    return std::numeric_limits<unsigned>::max();
+    return ::cuda::std::numeric_limits<unsigned>::max();
 }
 
 }}

@@ -6,6 +6,23 @@
 #ifndef GDAKIS_BUFFER
 #define GDAKIS_BUFFER
 
+#if __has_include(<cuda/std/cstdint>)
+#  if __has_include(<cuda/std/algorithm>)
+#    include <cuda/std/algorithm>
+#  else
+// CCCL before 3.2 has no <cuda/std/algorithm>; <cuda/std/functional> provides cuda::std::min
+#    include <cuda/std/functional>
+#  endif
+#  include <cuda/std/cstdint>
+#  include <cuda/std/utility>
+#else
+#  include <algorithm>
+namespace cuda::std {
+using ::std::forward;
+using ::std::min;
+using ::std::move;
+}
+#endif
 #include <gdakis/atomic>
 #include <gdakis/bits>
 #include <gdakis/cuda/regs>
@@ -50,13 +67,13 @@ public:
     static constexpr unsigned get_epoch(uint64_t data) noexcept { return (data & EPOCH_MASK) >> EPOCH_BIT_SHIFT; }
     inline buffer() = default;
 
-    inline __host__ __device__ buffer(T && store) : in_(0), out_(0), buffer_(std::move(store)) {}
+    inline __host__ __device__ buffer(T && store) : in_(0), out_(0), buffer_(::cuda::std::move(store)) {}
 
     inline __host__ __device__ bool try_enter(unsigned & position, unsigned & epoch) {
 #if defined(__CUDA_ARCH__)
         auto active_threads_group = cooperative_groups::coalesced_threads();
-        auto active_group
-            = cooperative_groups::labeled_partition(active_threads_group, reinterpret_cast<std::intptr_t>(this));
+        auto active_group = cooperative_groups::labeled_partition(
+            active_threads_group, reinterpret_cast<::cuda::std::intptr_t>(this));
         auto group_size = active_group.num_threads();
         auto in_count = cooperative_groups::invoke_one_broadcast(
             active_group, [this, group_size] { return in_.fetch_add(group_size, memory_order_acquire); });
@@ -91,8 +108,8 @@ public:
     inline __host__ __device__ void exit(unsigned epoch) {
 #if defined(__CUDA_ARCH__)
         auto active_threads_group = cooperative_groups::coalesced_threads();
-        auto active_group
-            = cooperative_groups::labeled_partition(active_threads_group, reinterpret_cast<std::intptr_t>(this));
+        auto active_group = cooperative_groups::labeled_partition(
+            active_threads_group, reinterpret_cast<::cuda::std::intptr_t>(this));
         exit_group(active_group, epoch);
 #else
         exit_impl(1, epoch);
@@ -132,7 +149,7 @@ public:
 
     template<typename Arg>
     __host__ __device__ inline void set(unsigned pos, Arg && arg) {
-        buffer_.set(pos, std::forward<Arg>(arg));
+        buffer_.set(pos, ::cuda::std::forward<Arg>(arg));
     }
 
     __host__ __device__ inline constexpr auto size() const { return buffer_.size(); }
@@ -170,7 +187,7 @@ private:
         assert(out_count <= input_count);
         bool buffer_full = (out_count == size());
 
-        if (std::min(input_count, static_cast<unsigned long long>(size())) != out_count) {
+        if (::cuda::std::min(input_count, static_cast<unsigned long long>(size())) != out_count) {
             if ((in_count & COMMIT_BIT_MASK) != 0 && input_count > size()) [[unlikely]] {
                 try_finalize_close(out_count, epoch);
             }

@@ -5,10 +5,54 @@
 
 #include <gtest/gtest.h>
 
+#include <atomic>
 #include <gdakis/atomic>
 #include <gdakis/seqlock>
+#include <thread>
+#include <vector>
 
 using namespace gdakis::utils;
+
+TEST(SeqLock, TryWriterDoesNotReserveOnFailure) {
+    seqlock<gdakis::thread_scope_system> lock;
+    ASSERT_TRUE(lock.try_write_lock());
+    for (unsigned i = 0; i < 100; ++i)
+        EXPECT_FALSE(lock.try_write_lock());
+    lock.write_unlock();
+    // A failed attempt must leave no ticket that blocks the next writer.
+    ASSERT_TRUE(lock.try_write_lock());
+    lock.write_unlock();
+    lock.write_lock();
+    lock.write_unlock();
+}
+
+TEST(SeqLock, MixedTryAndQueuedWritersProtectData) {
+    seqlock<gdakis::thread_scope_system> lock;
+    unsigned value = 0;
+    std::atomic<bool> start { false };
+    std::vector<std::thread> threads;
+    for (unsigned n = 0; n < 8; ++n) {
+        threads.emplace_back([&, n] {
+            while (!start.load(std::memory_order_acquire))
+                std::this_thread::yield();
+            for (unsigned i = 0; i < 1000; ++i) {
+                if (n % 2 == 0) {
+                    while (!lock.try_write_lock())
+                        std::this_thread::yield();
+                } else {
+                    lock.write_lock();
+                }
+                ++value;
+                lock.write_unlock();
+            }
+        });
+    }
+    start.store(true, std::memory_order_release);
+    for (auto & thread : threads)
+        thread.join();
+    EXPECT_EQ(8000u, value);
+}
+
 TEST(SeqLock, ManyRead) {
     const unsigned n_threads = 32;
 
@@ -89,7 +133,7 @@ TEST(SeqLock, SingleWriter) {
 #  include <thrust/device_vector.h>
 #  include <thrust/host_vector.h>
 
-class CUDASeqLock : public ::testing::Test {
+class cuda_seq_lock : public ::testing::Test {
 protected:
     static constexpr unsigned block_size = 128;
     void SetUp() override {
@@ -124,7 +168,7 @@ __global__ static void seqlock_cg_read_critical_section_kernel(
     out[1].fetch_add(1, cuda::memory_order_relaxed);
 }
 
-TEST_F(CUDASeqLock, ManyRead) {
+TEST_F(cuda_seq_lock, ManyRead) {
     using seqlock = seqlock<gdakis::thread_scope_device>;
     for (const auto & size : gpu_size_set) {
         seqlock * lock;
@@ -134,7 +178,7 @@ TEST_F(CUDASeqLock, ManyRead) {
         cuda_ret = cudaMemset(lock, 0, sizeof(seqlock));
         ASSERT_EQ(cuda_ret, cudaSuccess);
 
-        dim3 db = size < CUDASeqLock::block_size ? size : CUDASeqLock::block_size;
+        dim3 db = size < cuda_seq_lock::block_size ? size : cuda_seq_lock::block_size;
         dim3 dg = (size + db.x - 1) / db.x;
 
         thrust::device_vector<unsigned> out(4, 0);

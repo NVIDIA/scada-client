@@ -60,6 +60,8 @@ public:
           cl_line_(0), // remove these and put in the cl_ref
           set_id_(0),
           way_(0),
+          cl_offset_(0),
+          error_(0),
           holding_cl_lock_(false),
           is_cache_hit_(false) {
         //printf("DEBUG: state_impl constructor called\n");
@@ -82,7 +84,10 @@ public:
     __host__ __device__ bool is_released() const noexcept { return state_.load(memory_order_acquire) == released; }
 
     //! @brief Set state to invalid
-    __host__ __device__ void set_invalid() noexcept { state_.store(invalid, memory_order_release); }
+    __host__ __device__ void set_invalid() noexcept {
+        error_ = 0;
+        state_.store(invalid, memory_order_release);
+    }
 
     //! @brief Set state to valid
     __host__ __device__ void set_valid() noexcept { state_.store(valid, memory_order_release); }
@@ -100,6 +105,10 @@ public:
     __host__ __device__ unsigned set_id() const noexcept { return set_id_; }
     __host__ __device__ unsigned & way() noexcept { return way_; }
     __host__ __device__ unsigned way() const noexcept { return way_; }
+    __host__ __device__ unsigned & cl_offset() noexcept { return cl_offset_; }
+    __host__ __device__ unsigned cl_offset() const noexcept { return cl_offset_; }
+    __host__ __device__ int & error() noexcept { return error_; }
+    __host__ __device__ int error() const noexcept { return error_; }
     __host__ __device__ bool & holding_cl_lock() noexcept { return holding_cl_lock_; }
     __host__ __device__ bool holding_cl_lock() const noexcept { return holding_cl_lock_; }
     __host__ __device__ bool & is_cache_hit() noexcept { return is_cache_hit_; }
@@ -115,6 +124,8 @@ private:
     unsigned set_id_;
     //! @brief cache way
     unsigned way_;
+    unsigned cl_offset_;
+    int error_;
     //! @brief Are we holding cache line seqlock?
     bool holding_cl_lock_;
     //! @brief Cache hit or I/O path?

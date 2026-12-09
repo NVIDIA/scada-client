@@ -6,21 +6,28 @@
 #ifndef GDAKIS_UMEM_CUDA
 #define GDAKIS_UMEM_CUDA
 
-#include <gdakis/umem/dma>
-#include <gdakis/umem/impl/types>
+#if defined(__CUDACC_RTC__)
+// NVRTC only needs the name, used as a template argument
+namespace gdakis::umem {
+class cuda;
+}
+#else
 
-#if __has_include(<cuda_runtime_api.h>) or defined(__DOXYGEN__)
+#  include <gdakis/umem/dma>
+#  include <gdakis/umem/impl/types>
 
-#  include <cuda.h>
-#  include <cuda_runtime_api.h>
+#  if __has_include(<cuda_runtime_api.h>) or defined(__DOXYGEN__)
 
-#endif
+#    include <cuda.h>
+#    include <cuda_runtime_api.h>
+
+#  endif
 
 //! @file gdakis/umem/cuda
 
 namespace gdakis::umem {
 
-#if __has_include(<cuda_runtime_api.h>) or defined(__DOXYGEN__)
+#  if __has_include(<cuda_runtime_api.h>) or defined(__DOXYGEN__)
 
 //! @brief Allocator for CUDA memory
 class cuda {
@@ -64,7 +71,7 @@ public:
     template<typename _Tp>
     static dma_buffer_type<_Tp> alloc_dma_buffer(std::size_t size) noexcept;
 
-#  if defined(__CUDACC__)
+#    if defined(__CUDACC__)
     //! @brief Calls the constructor of an object on the GPU
     //! @tparam _Tp Type of the object
     //! @tparam ...Args Type of the arguments passed to the constructor
@@ -90,7 +97,7 @@ public:
     //! @return True if the call succeeded
     template<typename _Tp, typename _Fn>
     static bool call_map(_Tp *, std::size_t, _Fn &&) noexcept;
-#  endif
+#    endif
 
     //! @brief Initializes CUDA memory
     //! @param addr Memory address to initialize
@@ -109,10 +116,11 @@ public:
     static cudaStream_t get_stream() noexcept;
 };
 
-#endif
-
+#  endif
 }
 
-#include "impl/cuda"
+#  include "impl/cuda"
+
+#endif // __CUDACC_RTC__
 
 #endif

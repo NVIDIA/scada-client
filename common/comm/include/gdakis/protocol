@@ -6,11 +6,17 @@
 #ifndef GDAKIS_COMM_PROTOCOL
 #define GDAKIS_COMM_PROTOCOL
 
-#include <cstdint>
 #include <gdakis/__comm_cuda_compat>
+#if __has_include(<cuda/std/cstdint>)
+#  include <cuda/std/cstdint>
+#else
+#  include <cstdint>
+#endif
 #include <gdakis/none>
-#include <ostream>
-#include <psa/result>
+#if !defined(__CUDACC_RTC__)
+#  include <ostream>
+#  include <psa/result>
+#endif
 
 //! @file gdakis/comm/protocol
 
@@ -71,11 +77,13 @@ enum class device_type : uint8_t {
     cuda = 0x2
 };
 
+#if !defined(__CUDACC_RTC__)
 //! @brief Operator overload for pretty-printing device types
 //! @param os Reference to the output stream where to print the device type
 //! @param device The device type to print
 //! @returns Reference to the output stream where to continue printing
 static inline std::ostream & operator<<(std::ostream & os, const device_type & device) noexcept;
+#endif // !__CUDACC_RTC__
 
 //! @brief Supported transport types
 enum class transport_type : uint8_t {
@@ -92,11 +100,13 @@ enum class transport_type : uint8_t {
 template<transport_type _Transport>
 struct transport_backend;
 
+#if !defined(__CUDACC_RTC__)
 //! @brief Operator overload for pretty-printing transport types
 //! @param os Reference to the output stream where to print the transport type
 //! @param transport The transport type to print
 //! @returns Reference to the output stream where to continue printing
 static inline std::ostream & operator<<(std::ostream & os, const transport_type & transport) noexcept;
+#endif // !__CUDACC_RTC__
 
 //! @brief Supported return values
 enum class status_type : uint32_t {
@@ -106,6 +116,7 @@ enum class status_type : uint32_t {
     error = 0x1
 };
 
+#if !defined(__CUDACC_RTC__)
 //! @brief Common type to represent a request for the supported operations
 template<operation>
 struct request;
@@ -114,7 +125,7 @@ struct request;
 template<operation>
 struct response {};
 
-#pragma pack(push, 1)
+#  pragma pack(push, 1)
 //! @brief Specialization for invalid operations
 //!
 //! This type is empty since nothing is requested
@@ -349,10 +360,12 @@ struct acknowledge<_Op, void> {
     response<_Op> res;
 };
 
-#pragma pack(pop)
-
+#  pragma pack(pop)
+#endif // !__CUDACC_RTC__
 }
 
-#include "impl/protocol"
+#if !defined(__CUDACC_RTC__)
+#  include "impl/protocol"
+#endif // !__CUDACC_RTC__
 
 #endif

@@ -7,6 +7,11 @@
 #define GDAKIS_CUDA_WARP
 
 #include <gdakis/__utils_cuda_compat>
+#if __has_include(<cuda/std/cstddef>)
+#  include <cuda/std/cstddef>
+#  include <cuda/std/type_traits>
+#  include <cuda/std/utility>
+#endif
 #include <gdakis/__utils_version>
 
 //! @file gdakis/cuda/warp
@@ -39,7 +44,7 @@ struct this_warp {
     //! @param ...args Arguments to forward to the functor
     //! @return Return value of the functor
     template<typename _Fn, typename... Args>
-    __device__ static inline std::invoke_result_t<_Fn, Args...> single_thread(
+    __device__ static inline ::cuda::std::invoke_result_t<_Fn, Args...> single_thread(
         unsigned active_mask, _Fn && fn, Args &&... args) noexcept;
 
     //! @brief Broadcast value from one thread to other threads within the active thread mask

@@ -6,13 +6,15 @@
 #ifndef GDAKIS_IPC_IO_BUFFER_POOL
 #define GDAKIS_IPC_IO_BUFFER_POOL
 
-#include <optional>
-
-#include <psa/result>
-
 #include <gdakis/atomic>
-#include <gdakis/ipc/protocol>
-#include <gdakis/ipc/shmem>
+#if !defined(__CUDACC_RTC__)
+#  include <optional>
+
+#  include <psa/result>
+
+#  include <gdakis/ipc/protocol>
+#  include <gdakis/ipc/shmem>
+#endif
 
 //! @file gdakis/ipc/io_buffer_pool
 
@@ -29,6 +31,7 @@ public:
     //! This type is atomic since we expect threads to poll on them
     using status_type = _Ts;
 
+#if !defined(__CUDACC_RTC__)
     //! @brief Handle type that owns the I/O buffer pool resources
     //! @tparam _Allocator GDAKIS allocator that determines the memory where the autobatch is allocated
     template<typename _Allocator>
@@ -80,11 +83,11 @@ public:
 
     public:
 //! @brief Default move constructor
-#pragma nv_exec_check_disable
+#  pragma nv_exec_check_disable
         handle(handle &&) noexcept = default;
 
 //! @brief Default destructor
-#pragma nv_exec_check_disable
+#  pragma nv_exec_check_disable
         ~handle() noexcept = default;
 
         //! @brief Builds a new I/O buffer pool and returns the owning handler
@@ -114,6 +117,7 @@ public:
         //! @return Raw Pointer to the data blocks in the I/O buffer pool
         _Td * data() const noexcept;
     };
+#endif // !__CUDACC_RTC__
 
 protected:
     //! @brief I/O buffer pool identifier

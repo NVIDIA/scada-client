@@ -8,13 +8,20 @@
 
 #include <scada/__scada_swap_version>
 
-#include <cstdint>
+#if __has_include(<cuda/std/cstdint>)
+#  include <cuda/std/cstdint>
+#else
+#  include <cstdint>
+namespace cuda::std {
+using ::std::uint16_t;
+}
+#endif
 
 SCADA_SWAP_SIMPLE_NS {
 SCADA_SWAP_UNIT(slab_id) {
 
 //! @brief Logical identifier type for allocated slabs
-using slab_id_type = std::uint16_t;
+using slab_id_type = ::cuda::std::uint16_t;
 
 }}
 

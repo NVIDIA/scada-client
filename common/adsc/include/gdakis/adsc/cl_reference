@@ -9,16 +9,31 @@
 #include <gdakis/adsc/__adsc_cuda_compat>
 #include <gdakis/adsc/__adsc_version>
 
+#if __has_include(<cuda/std/cstddef>)
+#  include <cuda/std/cstddef>
+#  include <cuda/std/cstdint>
+#  include <cuda/std/optional>
+#  include <cuda/std/type_traits>
+#else
+#  include <optional>
+#  include <type_traits>
+namespace cuda::std {
+using ::std::enable_if_t;
+using ::std::is_integral_v;
+using ::std::is_same_v;
+using ::std::nullopt_t;
+using ::std::size_t;
+}
+#endif
 #include <gdakis/atomic>
-#include <type_traits>
 
 GDAKIS_ADSC_SIMPLE_NS {
 GDAKIS_ADSC_UNIT(cl_reference) {
 
-struct nullmeta_t : public std::nullopt_t {};
-struct nullsetmeta_t : public std::nullopt_t {};
+struct nullmeta_t : public ::cuda::std::nullopt_t {};
+struct nullsetmeta_t : public ::cuda::std::nullopt_t {};
 
-template<thread_scope _Sco, typename _Key, typename _Val, std::size_t _CL_Size = 1, typename _Meta = nullmeta_t,
+template<thread_scope _Sco, typename _Key, typename _Val, ::cuda::std::size_t _CL_Size = 1, typename _Meta = nullmeta_t,
     typename _Set_Meta = nullsetmeta_t>
 class cl_reference {
 public:
@@ -29,10 +44,10 @@ public:
 
     using cl_id_type = key_type;
 
-    constexpr static std::size_t cl_size = _CL_Size;
+    constexpr static ::cuda::std::size_t cl_size = _CL_Size;
 
 protected:
-    const std::size_t offset_;
+    const ::cuda::std::size_t offset_;
     cl_id_type & cl_id_;
     val_type * vals_;
     meta_type * meta_;
@@ -45,15 +60,15 @@ protected:
 
 public:
     template<typename __Key = _Key>
-    __host__
-    __device__ constexpr static std::enable_if_t<std::is_integral_v<__Key> and std::is_same_v<__Key, _Key>, __Key>
+    __host__ __device__ constexpr static ::cuda::std::enable_if_t<
+        ::cuda::std::is_integral_v<__Key> and ::cuda::std::is_same_v<__Key, _Key>, __Key>
     invalid_key() noexcept {
         return static_cast<key_type>(-1);
     }
 
     template<typename __Key = _Key>
-    __host__
-    __device__ constexpr static std::enable_if_t<!std::is_integral_v<__Key> and std::is_same_v<__Key, _Key>, __Key>
+    __host__ __device__ constexpr static ::cuda::std::enable_if_t<
+        !::cuda::std::is_integral_v<__Key> and ::cuda::std::is_same_v<__Key, _Key>, __Key>
     invalid_key() noexcept {
         return key_type::invalid();
     }
@@ -61,9 +76,9 @@ public:
     __host__ __device__ constexpr static cl_id_type invalid_cl_id() noexcept { return invalid_key(); }
 
     __host__ __device__ cl_reference(
-        const std::size_t, cl_id_type &, val_type *, meta_type *, set_meta_type *) noexcept;
+        const ::cuda::std::size_t, cl_id_type &, val_type *, meta_type *, set_meta_type *) noexcept;
 
-    __host__ __device__ std::size_t cl_buffer_offset() const noexcept;
+    __host__ __device__ ::cuda::std::size_t cl_buffer_offset() const noexcept;
 
     __host__ __device__ cl_id_type & cl_id() noexcept;
 
@@ -80,13 +95,14 @@ public:
     __host__ __device__ void invalidate() noexcept;
 
     template<typename __Meta = _Meta>
-    __host__
-    __device__ std::enable_if_t<!std::is_same_v<__Meta, nullmeta_t> and std::is_same_v<__Meta, _Meta>, __Meta &>
+    __host__ __device__ ::cuda::std::enable_if_t<
+        !::cuda::std::is_same_v<__Meta, nullmeta_t> and ::cuda::std::is_same_v<__Meta, _Meta>, __Meta &>
     meta() noexcept;
 
     template<typename __Set_Meta = _Set_Meta>
-    __host__ __device__
-    std::enable_if_t<!std::is_same_v<__Set_Meta, nullsetmeta_t> and std::is_same_v<__Set_Meta, _Set_Meta>, __Set_Meta &>
+    __host__ __device__ ::cuda::std::enable_if_t<!::cuda::std::is_same_v<__Set_Meta, nullsetmeta_t>
+            and ::cuda::std::is_same_v<__Set_Meta, _Set_Meta>,
+        __Set_Meta &>
     set_meta() noexcept;
 };
 

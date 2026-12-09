@@ -8,7 +8,9 @@
 #if defined(__NVCC__)
 #  include <gdakis/umem/cuda>
 #endif
-#include <gdakis/__comm_log>
+#if !defined(__CUDACC_RTC__)
+#  include <gdakis/__comm_log>
+#endif
 namespace gdakis::comm::ipc {
 
 template<typename _Entry, device_type _Device>
@@ -24,7 +26,7 @@ template<typename _Entry, device_type _Device>
 inline __host__ __device__ void work_buffer<_Entry, _Device>::acquire() noexcept {
     if (index_ == 1) {
 #pragma nv_diag_suppress 20011
-        control_->ready_.wait(std::move(token_));
+        control_->ready_.wait(::cuda::std::move(token_));
         index_ = 0;
     }
 }
@@ -56,6 +58,7 @@ inline __host__ __device__ void work_buffer<_Entry, _Device>::set(unsigned pos, 
     fn(data_[pos]);
 }
 
+#if !defined(__CUDACC_RTC__)
 namespace {
 
 template<typename _Allocator, thread_scope _Sco, size_t _NumBuffers, typename _Entry, typename _Control>
@@ -92,7 +95,7 @@ struct __request_buffer_control_type<umem::cpu> {
     static inline void cancel(Args &&...) noexcept {};
 };
 
-#if defined(__CUDACC__)
+#  if defined(__CUDACC__)
 template<>
 struct __request_buffer_control_type<umem::cuda> {
     static inline ptr<umem::cuda, request_buffer_control<device_type::cuda>> alloc(std::size_t size) noexcept {
@@ -107,7 +110,7 @@ struct __request_buffer_control_type<umem::cuda> {
         ctrl->ready_.cancel<gdakis::umem::cuda>();
     }
 };
-#endif
+#  endif
 
 }
 
@@ -252,12 +255,13 @@ template<typename _Allocator, typename _Entry, thread_scope _Sco, size_t _NumBuf
 const std::optional<unsigned> & autobatch<_Allocator, _Entry, _Sco, _NumBuffers, _Device>::handle::id() const noexcept {
     return id_;
 }
+#endif // !__CUDACC_RTC__
 
 template<typename _Allocator, typename _Entry, thread_scope _Sco, size_t _NumBuffers, device_type _Device>
 template<typename... Args>
 __host__
 __device__ inline autobatch<_Allocator, _Entry, _Sco, _NumBuffers, _Device>::autobatch(Args &&... args) noexcept
-    : gdakis::comm::autobatch<work_buffer<_Entry, _Device>, _Sco, _NumBuffers>(std::forward<Args>(args)...) {}
+    : gdakis::comm::autobatch<work_buffer<_Entry, _Device>, _Sco, _NumBuffers>(::cuda::std::forward<Args>(args)...) {}
 
 }
 

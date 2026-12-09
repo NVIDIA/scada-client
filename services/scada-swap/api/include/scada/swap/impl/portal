@@ -1,5 +1,5 @@
 /*
- * SPDX-FileCopyrightText: Copyright (c) 2023-2025 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+ * SPDX-FileCopyrightText: Copyright (c) 2023-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
  * SPDX-License-Identifier: Apache-2.0
  */
 
@@ -21,48 +21,52 @@ __device__ static int victim_fn(_Portal * portal, _CL_Ref & ref) {
 }
 #endif
 
-template<typename _Tp, std::size_t _CL_Size, device_type _Device, thread_scope _Sco, std::size_t _NumBuffers,
-    unsigned _Ways>
+template<typename _Tp, ::cuda::std::size_t _CL_Size, device_type _Device, thread_scope _Sco,
+    ::cuda::std::size_t _NumBuffers, unsigned _Ways>
 inline constexpr __host__ __device__
-portal<_Tp, _CL_Size, _Device, _Sco, _NumBuffers, _Ways>::index_type::operator std::uint64_t() const noexcept {
+portal<_Tp, _CL_Size, _Device, _Sco, _NumBuffers, _Ways>::index_type::operator ::cuda::std::uint64_t() const noexcept {
     return (static_cast<uint64_t>(id) << 48) | offset;
 }
 
-template<typename _Tp, std::size_t _CL_Size, device_type _Device, thread_scope _Sco, std::size_t _NumBuffers,
-    unsigned _Ways>
+template<typename _Tp, ::cuda::std::size_t _CL_Size, device_type _Device, thread_scope _Sco,
+    ::cuda::std::size_t _NumBuffers, unsigned _Ways>
 inline constexpr __host__ __device__ typename portal<_Tp, _CL_Size, _Device, _Sco, _NumBuffers, _Ways>::index_type
-portal<_Tp, _CL_Size, _Device, _Sco, _NumBuffers, _Ways>::index_type::operator+(const std::size_t i) const noexcept {
+portal<_Tp, _CL_Size, _Device, _Sco, _NumBuffers, _Ways>::index_type::operator+(
+    const ::cuda::std::size_t i) const noexcept {
     return index_type { .offset = offset + i, .id = id };
 }
 
-template<typename _Tp, std::size_t _CL_Size, device_type _Device, thread_scope _Sco, std::size_t _NumBuffers,
-    unsigned _Ways>
+template<typename _Tp, ::cuda::std::size_t _CL_Size, device_type _Device, thread_scope _Sco,
+    ::cuda::std::size_t _NumBuffers, unsigned _Ways>
 inline constexpr __host__ __device__ typename portal<_Tp, _CL_Size, _Device, _Sco, _NumBuffers, _Ways>::index_type
 portal<_Tp, _CL_Size, _Device, _Sco, _NumBuffers, _Ways>::index_type::invalid() noexcept {
     return index_type { .offset = 0xffffffffffff, .id = 0xffff };
 }
 
-template<typename _Tp, std::size_t _CL_Size, device_type _Device, thread_scope _Sco, std::size_t _NumBuffers,
-    unsigned _Ways>
+template<typename _Tp, ::cuda::std::size_t _CL_Size, device_type _Device, thread_scope _Sco,
+    ::cuda::std::size_t _NumBuffers, unsigned _Ways>
 inline constexpr __host__ __device__
 typename portal<_Tp, _CL_Size, _Device, _Sco, _NumBuffers, _Ways>::accessor::reference
 portal<_Tp, _CL_Size, _Device, _Sco, _NumBuffers, _Ways>::accessor::access(
-    data_handle_type p, std::size_t i) const noexcept {
+    data_handle_type p, ::cuda::std::size_t i) const noexcept {
     return *(p + i);
 }
 
+#if !defined(__CUDACC_RTC__)
 template<>
 struct portal_traits<device_type::cpu> {
     using allocator_type = gdakis::umem::cpu;
 };
+#endif // !__CUDACC_RTC__
 
-#if __has_include(<cuda_runtime_api.h>) || defined(__DOXYGEN__)
+#if __has_include(<cuda_runtime_api.h>) || defined(__CUDACC_RTC__) || defined(__DOXYGEN__)
 template<>
 struct portal_traits<device_type::cuda> {
     using allocator_type = gdakis::umem::cuda;
 };
 #endif
 
+#if !defined(__CUDACC_RTC__)
 template<typename _Tp, std::size_t _CL_Size, device_type _Device, thread_scope _Sco, std::size_t _NumBuffers,
     unsigned _Ways>
 template<typename _Store>
@@ -73,6 +77,10 @@ portal<_Tp, _CL_Size, _Device, _Sco, _NumBuffers, _Ways>::build(
     static_assert(total_bytes % 3072 == 0 || (total_bytes >= 512 && (total_bytes & (total_bytes - 1)) == 0),
         "Cacheline size must be either a multiple of 3072 or a power of 2 and >= 512 (ie, supported access "
         "granularity)");
+    if (!detail::valid_cache_geometry<_Ways>(num_cls)) {
+        SWAP_LOG(LOCSTR, "Invalid portal cache geometry");
+        return result<handle_type>::err(EINVAL);
+    }
     bool is_dma = true;
     auto io_buffer_pool = io_buffer_pool_handle::build(
         num_cls, [] __host__ __device__(unsigned, cl_type * data) {},
@@ -159,16 +167,16 @@ portal<_Tp, _CL_Size, _Device, _Sco, _NumBuffers, _Ways>::handle_type::make_span
     return span(pointer_type(portal_.get(), index_type { 0, slab.id() }), slab.size());
 }
 
-template<typename _Tp, std::size_t _CL_Size, device_type _Device, thread_scope _Sco, std::size_t _NumBuffers,
-    unsigned _Ways>
-inline portal<_Tp, _CL_Size, _Device, _Sco, _NumBuffers, _Ways>::portal(
+#endif // !__CUDACC_RTC__
+template<typename _Tp, ::cuda::std::size_t _CL_Size, device_type _Device, thread_scope _Sco,
+    ::cuda::std::size_t _NumBuffers, unsigned _Ways>
+inline __host__ __device__ portal<_Tp, _CL_Size, _Device, _Sco, _NumBuffers, _Ways>::portal(
     autobatch_type * autobatch, io_buffer_pool_type && io_pool, adsc_type * adsc) noexcept
-    : autobatch_(autobatch),
-      io_pool_(std::move(io_pool)),
+    : transfer_(autobatch, ::cuda::std::move(io_pool)),
       adsc_(adsc) {}
 
-template<typename _Tp, std::size_t _CL_Size, device_type _Device, thread_scope _Sco, std::size_t _NumBuffers,
-    unsigned _Ways>
+template<typename _Tp, ::cuda::std::size_t _CL_Size, device_type _Device, thread_scope _Sco,
+    ::cuda::std::size_t _NumBuffers, unsigned _Ways>
 inline __host__ __device__ result<_Tp> portal<_Tp, _CL_Size, _Device, _Sco, _NumBuffers, _Ways>::get(
     index_type index) noexcept {
     _Tp temp;
@@ -186,8 +194,8 @@ inline __host__ __device__ result<_Tp> portal<_Tp, _CL_Size, _Device, _Sco, _Num
     return result<_Tp>::ok(temp);
 }
 
-template<typename _Tp, std::size_t _CL_Size, device_type _Device, thread_scope _Sco, std::size_t _NumBuffers,
-    unsigned _Ways>
+template<typename _Tp, ::cuda::std::size_t _CL_Size, device_type _Device, thread_scope _Sco,
+    ::cuda::std::size_t _NumBuffers, unsigned _Ways>
 inline __host__ __device__ result<none_type> portal<_Tp, _CL_Size, _Device, _Sco, _NumBuffers, _Ways>::put(
     index_type index, const _Tp & value) noexcept {
     auto ret = adsc_->put(index, value,
@@ -205,8 +213,8 @@ inline __host__ __device__ result<none_type> portal<_Tp, _CL_Size, _Device, _Sco
 
 #if defined(__CUDACC__) or defined(__DOXYGEN__)
 
-template<typename _Tp, std::size_t _CL_Size, device_type _Device, thread_scope _Sco, std::size_t _NumBuffers,
-    unsigned _Ways>
+template<typename _Tp, ::cuda::std::size_t _CL_Size, device_type _Device, thread_scope _Sco,
+    ::cuda::std::size_t _NumBuffers, unsigned _Ways>
 template<typename _Cg>
 inline __device__ result<none_type> portal<_Tp, _CL_Size, _Device, _Sco, _NumBuffers, _Ways>::get_group(
     _Cg & group, index_type index, _Tp & val) noexcept {
@@ -229,8 +237,8 @@ inline __device__ result<none_type> portal<_Tp, _CL_Size, _Device, _Sco, _NumBuf
     return result<none_type>::ok<>();
 }
 
-template<typename _Tp, std::size_t _CL_Size, device_type _Device, thread_scope _Sco, std::size_t _NumBuffers,
-    unsigned _Ways>
+template<typename _Tp, ::cuda::std::size_t _CL_Size, device_type _Device, thread_scope _Sco,
+    ::cuda::std::size_t _NumBuffers, unsigned _Ways>
 template<typename _Cg>
 inline __device__ result<none_type> portal<_Tp, _CL_Size, _Device, _Sco, _NumBuffers, _Ways>::put_group(
     _Cg & group, index_type index, const _Tp & value) noexcept {
@@ -256,101 +264,51 @@ inline __device__ result<none_type> portal<_Tp, _CL_Size, _Device, _Sco, _NumBuf
 
 #endif
 
-template<typename _Tp, std::size_t _CL_Size, device_type _Device, thread_scope _Sco, std::size_t _NumBuffers,
-    unsigned _Ways>
+template<typename _Tp, ::cuda::std::size_t _CL_Size, device_type _Device, thread_scope _Sco,
+    ::cuda::std::size_t _NumBuffers, unsigned _Ways>
 inline __host__ __device__ int portal<_Tp, _CL_Size, _Device, _Sco, _NumBuffers, _Ways>::miss_handler(
     adsc_cl_ref_type & cl_ref) noexcept {
     auto cl_line = cl_ref.cl_buffer_offset();
     auto index = cl_ref.cl_id();
-    auto status_atom = gdakis::atomic_ref<status_type, _Sco>(this->io_pool_.status()[cl_line]);
-    status_atom.store(status_type::pending);
-    this->autobatch_->push([&](wqe_type & wqe) {
-        wqe.op_ = operation::get;
-        wqe.data_.slab_id_ = index.id;
-        wqe.data_.key_ = index.offset;
-        wqe.data_.n_elems_ = 1;
-        wqe.data_.io_id_ = this->io_pool_.id();
-        wqe.data_.io_offset_ = cl_line;
-        wqe.data_.access_granularity_ = access_granularity;
-    });
-
-    unsigned backoff = min_backoff_;
-    status_type status;
-    do {
-        status = status_atom.load(gdakis::memory_order_acquire);
-        if (status != status_type::pending)
-            break;
-
-        gdakis::this_thread::nanosleep(backoff);
-        if (backoff < max_backoff_)
-            backoff *= 2;
-    } while (true);
-    if (status != status_type::ok)
-        return -EIO;
-    return 0;
+    return begin_transfer<true>(detail::portal_transfer_direction::get, cl_line, index);
 }
 
-template<typename _Tp, std::size_t _CL_Size, device_type _Device, thread_scope _Sco, std::size_t _NumBuffers,
-    unsigned _Ways>
+template<typename _Tp, ::cuda::std::size_t _CL_Size, device_type _Device, thread_scope _Sco,
+    ::cuda::std::size_t _NumBuffers, unsigned _Ways>
 inline __host__ __device__ int portal<_Tp, _CL_Size, _Device, _Sco, _NumBuffers, _Ways>::victim_handler(
     adsc_cl_ref_type & cl_ref) noexcept {
     auto cl_line = cl_ref.cl_buffer_offset();
     auto index = cl_ref.cl_id();
     if (cl_ref.is_dirty()) {
-        auto status_atom = gdakis::atomic_ref<status_type, _Sco>(this->io_pool_.status()[cl_line]);
-        status_atom.store(status_type::pending);
-        this->autobatch_->push([&](wqe_type & wqe) {
-            wqe.op_ = operation::put;
-            wqe.data_.slab_id_ = index.id;
-            wqe.data_.key_ = index.offset;
-            wqe.data_.n_elems_ = 1;
-            wqe.data_.io_id_ = this->io_pool_.id();
-            wqe.data_.io_offset_ = cl_line;
-            wqe.data_.access_granularity_ = access_granularity;
-        });
-
-        unsigned backoff = min_backoff_;
-        status_type status;
-        do {
-            status = status_atom.load(gdakis::memory_order_acquire);
-            if (status != status_type::pending)
-                break;
-
-            gdakis::this_thread::nanosleep(backoff);
-            if (backoff < max_backoff_)
-                backoff *= 2;
-        } while (true);
-
-        if (status != status_type::ok)
-            return -EIO;
+        return begin_transfer<true>(detail::portal_transfer_direction::put, cl_line, index);
     }
     return 0;
 }
 
-template<typename _Tp, std::size_t _CL_Size, device_type _Device, thread_scope _Sco, std::size_t _NumBuffers,
-    unsigned _Ways>
+template<typename _Tp, ::cuda::std::size_t _CL_Size, device_type _Device, thread_scope _Sco,
+    ::cuda::std::size_t _NumBuffers, unsigned _Ways>
 inline __host__ __device__ typename portal<_Tp, _CL_Size, _Device, _Sco, _NumBuffers, _Ways>::adsc_type::cl_id_type
 portal<_Tp, _CL_Size, _Device, _Sco, _NumBuffers, _Ways>::key_to_cl_id(const index_type key) const noexcept {
     return index_type { .offset = key.offset / cl_size, .id = key.id };
 }
 
-template<typename _Tp, std::size_t _CL_Size, device_type _Device, thread_scope _Sco, std::size_t _NumBuffers,
-    unsigned _Ways>
+template<typename _Tp, ::cuda::std::size_t _CL_Size, device_type _Device, thread_scope _Sco,
+    ::cuda::std::size_t _NumBuffers, unsigned _Ways>
 inline __host__ __device__ unsigned portal<_Tp, _CL_Size, _Device, _Sco, _NumBuffers, _Ways>::key_to_cl_offset(
     const index_type key) const noexcept {
     return key.offset % cl_size;
 }
 
-template<typename _Tp, std::size_t _CL_Size, device_type _Device, thread_scope _Sco, std::size_t _NumBuffers,
-    unsigned _Ways>
+template<typename _Tp, ::cuda::std::size_t _CL_Size, device_type _Device, thread_scope _Sco,
+    ::cuda::std::size_t _NumBuffers, unsigned _Ways>
 inline __host__ __device__ typename portal<_Tp, _CL_Size, _Device, _Sco, _NumBuffers, _Ways>::adsc_type::set_id_type
 portal<_Tp, _CL_Size, _Device, _Sco, _NumBuffers, _Ways>::cl_to_set(
     const index_type cl_id, const unsigned num_sets) const noexcept {
     return cl_id.offset % num_sets;
 }
 
-template<typename _Tp, std::size_t _CL_Size, device_type _Device, thread_scope _Sco, std::size_t _NumBuffers,
-    unsigned _Ways>
+template<typename _Tp, ::cuda::std::size_t _CL_Size, device_type _Device, thread_scope _Sco,
+    ::cuda::std::size_t _NumBuffers, unsigned _Ways>
 inline __host__ __device__ typename portal<_Tp, _CL_Size, _Device, _Sco, _NumBuffers, _Ways>::index_type
 portal<_Tp, _CL_Size, _Device, _Sco, _NumBuffers, _Ways>::nth_key_of_cl(
     const index_type cl_id, const unsigned n) const noexcept {
@@ -361,29 +319,20 @@ portal<_Tp, _CL_Size, _Device, _Sco, _NumBuffers, _Ways>::nth_key_of_cl(
 
 #if defined(__CUDACC__) or defined(__DOXYGEN__)
 
-template<typename _Tp, std::size_t _CL_Size, device_type _Device, thread_scope _Sco, std::size_t _NumBuffers,
-    unsigned _Ways>
+template<typename _Tp, ::cuda::std::size_t _CL_Size, device_type _Device, thread_scope _Sco,
+    ::cuda::std::size_t _NumBuffers, unsigned _Ways>
 inline __device__ bool portal<_Tp, _CL_Size, _Device, _Sco, _NumBuffers, _Ways>::check_io_completion(
     apply_sm::state_t & state) noexcept {
-    // Load status with acquire semantics
-    auto status_atom = gdakis::atomic_ref<status_type, _Sco>(this->io_pool_.status()[state.cl_line()]);
-    auto status = status_atom.load(gdakis::memory_order_acquire);
-
-    if (status != status_type::pending && status == status_type::ok) {
-        // I/O complete
-        // printf("DEBUG: I/O complete, status=%d\n", status);
-        return true;
-    } else if (status != status_type::pending && status == status_type::invalid) {
-        // I/O failed
-        //printf("ERROR: I/O failed, status=%d\n", status);
+    const auto outcome = transfer_.poll(state.cl_line());
+    if (outcome.state == detail::portal_transfer_outcome::phase::pending) {
         return false;
     }
-
-    return false;
+    state.error() = outcome.error;
+    return true;
 }
 
-template<typename _Tp, std::size_t _CL_Size, device_type _Device, thread_scope _Sco, std::size_t _NumBuffers,
-    unsigned _Ways>
+template<typename _Tp, ::cuda::std::size_t _CL_Size, device_type _Device, thread_scope _Sco,
+    ::cuda::std::size_t _NumBuffers, unsigned _Ways>
 template<typename _Cg>
 inline __device__ void portal<_Tp, _CL_Size, _Device, _Sco, _NumBuffers, _Ways>::release_cl(
     const _Cg & group, apply_sm::state_t & state) noexcept {
@@ -392,23 +341,18 @@ inline __device__ void portal<_Tp, _CL_Size, _Device, _Sco, _NumBuffers, _Ways>:
     // Use single-thread group for ADSC operations to avoid group.sync() issues
     auto thread_group = cg::this_thread();
 
-    // Unlock cache line - call cache's async_epilogue
-    adsc_->async_epilogue(thread_group, state.set_id(), state.way());
-
-    state.holding_cl_lock() = false;
-    // Mark io_pool slot as available if this was I/O path
+    // The caller is the leader. Retire completion ownership before unlocking the line.
     if (!state.is_cache_hit()) {
-        // Note: Still use original group param since this is just setting a flag
-        cg::invoke_one_broadcast(group, [this, &state] {
-            auto status_atom = gdakis::atomic_ref<status_type, _Sco>(this->io_pool_.status()[state.cl_line()]);
-            status_atom.store(status_type::invalid);
-            return 0;
-        });
+        transfer_.retire(state.cl_line());
+        if (state.error() != 0)
+            adsc_->cl_ref(state.set_id(), state.way()).invalidate();
     }
+    adsc_->async_epilogue(thread_group, state.set_id(), state.way());
+    state.holding_cl_lock() = false;
 }
 
-template<typename _Tp, std::size_t _CL_Size, device_type _Device, thread_scope _Sco, std::size_t _NumBuffers,
-    unsigned _Ways>
+template<typename _Tp, ::cuda::std::size_t _CL_Size, device_type _Device, thread_scope _Sco,
+    ::cuda::std::size_t _NumBuffers, unsigned _Ways>
 template<typename _Cg>
 inline __device__ result<none_type> portal<_Tp, _CL_Size, _Device, _Sco, _NumBuffers, _Ways>::access_async_group(
     const _Cg & group, index_type idx, apply_sm::state_t & state) noexcept {
@@ -437,13 +381,19 @@ inline __device__ result<none_type> portal<_Tp, _CL_Size, _Device, _Sco, _NumBuf
             });
 
         if (ret != 0) {
-            // Failed to acquire cache line
             state.holding_cl_lock() = false;
-            state.set_invalid();
+            if (ret == -EAGAIN) {
+                state.set_invalid();
+            } else {
+                // A failed dirty-victim write is terminal; preserve the victim.
+                state.error() = ret;
+                state.set_released();
+            }
         } else {
             // Update state with cache acquisition results
             state.set_id() = set_id;
             state.way() = way;
+            state.cl_offset() = key_to_cl_offset(idx);
             state.holding_cl_lock() = true;
             state.is_cache_hit() = is_cache_hit;
 
@@ -454,26 +404,25 @@ inline __device__ result<none_type> portal<_Tp, _CL_Size, _Device, _Sco, _NumBuf
                 // This MUST match how ADSC computes cl_ref index: set_id * num_ways + way
                 unsigned cl_line = set_id * adsc_type::num_ways + way;
                 state.cl_line() = cl_line;
-                cg::invoke_one_broadcast(thread_group, [this, idx, cl_line, &state] {
-                    auto status_atom = gdakis::atomic_ref<status_type, _Sco>(this->io_pool_.status()[cl_line]);
-                    status_atom.store(status_type::pending);
-                    this->autobatch_->push([this, idx, cl_line](wqe_type & wqe) {
-                        wqe.op_ = operation::get;
-                        wqe.data_.slab_id_ = idx.id;
-                        wqe.data_.key_ = idx.offset;
-                        wqe.data_.n_elems_ = 1;
-                        wqe.data_.io_id_ = this->io_pool_.id();
-                        wqe.data_.io_offset_ = cl_line;
-                        wqe.data_.access_granularity_ = access_granularity;
-                    });
-                    return 0;
+                // Each lane owns its own request and size-one thread_group.
+                const auto submitted = cg::invoke_one_broadcast(thread_group, [this, cl_line, cl_id] {
+                    return begin_transfer(detail::portal_transfer_direction::get, cl_line, cl_id);
                 });
+                if (submitted != 0) {
+                    adsc_->cl_ref(set_id, way).invalidate();
+                    adsc_->async_epilogue(thread_group, set_id, way);
+                    state.holding_cl_lock() = false;
+                    state.error() = submitted;
+                    state.set_released();
+                    return result<none_type>::err(submitted);
+                }
                 state.set_valid();
             }
         }
     }
 
-    // Return error status, but only AFTER all threads are synchronized
+    if (state.error() != 0)
+        return result<none_type>::err(state.error());
     if (!state.is_released() && state.is_invalid()) {
         return result<none_type>::err(-1);
     }
@@ -481,8 +430,8 @@ inline __device__ result<none_type> portal<_Tp, _CL_Size, _Device, _Sco, _NumBuf
 }
 
 // coop_apply implementation - cooperative work sharing version
-template<typename _Tp, std::size_t _CL_Size, device_type _Device, thread_scope _Sco, std::size_t _NumBuffers,
-    unsigned _Ways>
+template<typename _Tp, ::cuda::std::size_t _CL_Size, device_type _Device, thread_scope _Sco,
+    ::cuda::std::size_t _NumBuffers, unsigned _Ways>
 template<unsigned TILESIZE, unsigned BLOCKSIZE, typename _Cg, typename _Fn>
 inline __device__ result<none_type> portal<_Tp, _CL_Size, _Device, _Sco, _NumBuffers, _Ways>::coop_apply(_Cg & group,
     apply_sm::state_t * states, index_type idx, _Tp * scratch_buffers, _Fn && callback, bool active) noexcept {
@@ -533,8 +482,9 @@ inline __device__ result<none_type> portal<_Tp, _CL_Size, _Device, _Sco, _NumBuf
             group.sync();
             if (work_state.is_ready()) {
                 // Group cooperates to copy to scratchbuffer
-                adsc_->copy_cl_data(
-                    group, work_state.set_id(), work_state.way(), &scratch_buffers[i], sizeof(value_type));
+                if (work_state.error() == 0)
+                    adsc_->copy_cl_data(group, work_state.set_id(), work_state.way(), &scratch_buffers[i],
+                        sizeof(value_type), work_state.cl_offset());
                 group.sync();
 
                 if (group.thread_rank() == 0) {
@@ -544,7 +494,8 @@ inline __device__ result<none_type> portal<_Tp, _CL_Size, _Device, _Sco, _NumBuf
                 }
                 group.sync();
                 // Application must copy from scratch buffer to final destination
-                callback(group, scratch_buffers[i], i);
+                if (work_state.error() == 0)
+                    callback(group, scratch_buffers[i], i);
                 group.sync();
             }
         }
@@ -569,12 +520,15 @@ inline __device__ result<none_type> portal<_Tp, _CL_Size, _Device, _Sco, _NumBuf
     }
 
     group.sync();
+    for (unsigned i = 0; i < group_size; ++i)
+        if (states[i].error() != 0)
+            return result<none_type>::err(states[i].error());
     return result<none_type>::ok<>();
 }
 
 // coop_apply_target implementation - cooperative work sharing version targeting destination buffers
-template<typename _Tp, std::size_t _CL_Size, device_type _Device, thread_scope _Sco, std::size_t _NumBuffers,
-    unsigned _Ways>
+template<typename _Tp, ::cuda::std::size_t _CL_Size, device_type _Device, thread_scope _Sco,
+    ::cuda::std::size_t _NumBuffers, unsigned _Ways>
 template<unsigned TILESIZE, unsigned BLOCKSIZE, typename _Cg, typename _Fn>
 inline __device__ result<none_type> portal<_Tp, _CL_Size, _Device, _Sco, _NumBuffers, _Ways>::coop_apply_target(
     _Cg & group, apply_sm::state_t * states, index_type idx, _Tp * destination_buffers, _Fn && callback,
@@ -626,8 +580,9 @@ inline __device__ result<none_type> portal<_Tp, _CL_Size, _Device, _Sco, _NumBuf
             group.sync();
             if (work_state.is_ready()) {
                 // Group cooperates to copy directly to destination buffer
-                adsc_->copy_cl_data(
-                    group, work_state.set_id(), work_state.way(), &destination_buffers[i], sizeof(value_type));
+                if (work_state.error() == 0)
+                    adsc_->copy_cl_data(group, work_state.set_id(), work_state.way(), &destination_buffers[i],
+                        sizeof(value_type), work_state.cl_offset());
                 group.sync();
 
                 if (group.thread_rank() == 0) {
@@ -636,7 +591,8 @@ inline __device__ result<none_type> portal<_Tp, _CL_Size, _Device, _Sco, _NumBuf
                     release_cl(group, work_state);
                 }
                 group.sync();
-                callback(group, destination_buffers[i], i);
+                if (work_state.error() == 0)
+                    callback(group, destination_buffers[i], i);
                 group.sync();
             }
         }
@@ -661,6 +617,9 @@ inline __device__ result<none_type> portal<_Tp, _CL_Size, _Device, _Sco, _NumBuf
     }
 
     group.sync();
+    for (unsigned i = 0; i < group_size; ++i)
+        if (states[i].error() != 0)
+            return result<none_type>::err(states[i].error());
     return result<none_type>::ok<>();
 }
 

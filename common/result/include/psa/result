@@ -6,8 +6,10 @@
 #ifndef PSA_RESULT
 #define PSA_RESULT
 
-#include <type_traits>
-#include <version>
+#include <cuda/std/type_traits>
+#if !defined(__CUDACC_RTC__)
+#  include <version>
+#endif
 
 #include <psa/__result_cuda_compat>
 #include <psa/traits>
@@ -213,14 +215,14 @@ public:
     //!
     //! @param fn Callable object that implements the map operation
     template<typename _Fn>
-    __host__ __device__ constexpr result<std::invoke_result_t<_Fn, _Ok>, _Err> map(_Fn && fn) noexcept;
+    __host__ __device__ constexpr result<cuda::std::invoke_result_t<_Fn, _Ok>, _Err> map(_Fn && fn) noexcept;
 
     //! @brief Maps a `result<Ok, T>` to `result<Ok, S>` by applying a function to a contained failure value,
     //! leaving a success value untouched
     //!
     //! @param fn Callable object that implements the map operation
     template<typename _Fn>
-    __host__ __device__ constexpr result<_Ok, std::invoke_result_t<_Fn, _Err>> map_err(_Fn && fn) noexcept;
+    __host__ __device__ constexpr result<_Ok, cuda::std::invoke_result_t<_Fn, _Err>> map_err(_Fn && fn) noexcept;
 
     //! @brief Calls an operation if the result stores a success value, otherwise returns a result with
     //! the same failure value

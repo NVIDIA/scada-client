@@ -29,6 +29,10 @@ if(CMAKE_CUDA_COMPILER)
     add_executable(cache-cuda cache.cu)
     target_link_libraries(cache-cuda gdakis-adsc GTest::gtest_main)
 
+    add_executable(group-memcpy group_memcpy.cu)
+    target_link_libraries(group-memcpy gdakis-adsc GTest::gtest_main)
+    gtest_discover_tests(group-memcpy)
+
     # Seven of these cases build a cache of num_cls * cl_size val_type, which is
     # 4 GiB of device memory each. Under `ctest -j$(nproc)` they all start at once
     # and ask for 28 GiB, against the 22.5 GiB of the A10G the CI gpu tier leases.

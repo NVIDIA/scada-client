@@ -41,6 +41,7 @@ add static runtime/device-runtime code to consumers.
 
 | Dependency | Version selection | Use and interaction | Bundled? |
 | --- | --- | --- | --- |
+| CUDA Runtime Compilation library (`nvrtc`) | CUDA Toolkit 13+ | Compiles device code in the optional standalone client test | No |
 | GoogleTest | 1.14.0; source archive pinned by SHA-256 in `cmake/FetchGoogleTest.cmake` | Compiled and statically linked into optional component tests | No; downloaded on demand |
 | cxxopts | 3.1.1; source archive pinned by SHA-256 in `common/coaio/perf/CMakeLists.txt` | C++ header dependency of the optional I/O benchmark configuration | No; downloaded on demand |
 | Matplotlib | Unpinned by this repository | Python import in the communication benchmark plotting scripts | No; installed separately |

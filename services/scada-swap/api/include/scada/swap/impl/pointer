@@ -23,7 +23,7 @@ pointer_type<_Portal>::operator*() const noexcept {
 
 template<typename _Portal>
 inline constexpr __host__ __device__ pointer_type<_Portal> pointer_type<_Portal>::operator+(
-    const std::size_t & i) const noexcept {
+    const ::cuda::std::size_t & i) const noexcept {
     return pointer_type(portal_, index_ + i);
 }
 

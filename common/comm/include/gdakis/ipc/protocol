@@ -6,7 +6,9 @@
 #ifndef GDAKIS_IPC_PROTOCOL
 #define GDAKIS_IPC_PROTOCOL
 
-#include <gdakis/mpbar>
+#if !defined(__CUDACC_RTC__)
+#  include <gdakis/mpbar>
+#endif
 #include <gdakis/protocol>
 #include <gdakis/spinbar>
 
@@ -28,13 +30,14 @@ static inline auto send_to_server(_Socket & socket, const _Message & message) no
 
 }
 
-#include <gdakis/ipc/cpu/protocol>
-#include <gdakis/umem/cpu>
+#if !defined(__CUDACC_RTC__)
+#  include <gdakis/ipc/cpu/protocol>
+#  include <gdakis/umem/cpu>
 
-#if __has_include(<cuda.h>)
-#  include <gdakis/ipc/cuda/protocol>
-#  include <gdakis/umem/cuda>
-#endif
+#  if __has_include(<cuda.h>)
+#    include <gdakis/ipc/cuda/protocol>
+#    include <gdakis/umem/cuda>
+#  endif
 
 namespace gdakis::comm::ipc {
 
@@ -57,7 +60,7 @@ struct device_backend<device_type::cpu> {
     using request_buffer_control_type = request_buffer_control<device_type::cpu>;
 };
 
-#if __has_include(<cuda.h>)
+#  if __has_include(<cuda.h>)
 template<>
 struct allocator_backend<umem::cuda> {
     using type = ipc::cuda::backend_type;
@@ -69,7 +72,7 @@ struct device_backend<device_type::cuda> {
     using request_buffer_control_type = request_buffer_control<device_type::cuda>;
 };
 
-#endif
+#  endif
 
 //! @brief Alias to access the allocator backend type
 template<typename _Allocator>
@@ -85,6 +88,8 @@ struct gdakis::comm::transport_backend<gdakis::comm::transport_type::ipc> {
     template<device_type _Device>
     using type = ipc::device_backend<_Device>;
 };
+
+#endif // !__CUDACC_RTC__
 
 #include "impl/protocol"
 

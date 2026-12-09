@@ -96,7 +96,7 @@ CCCL_DIR=/path/to/cccl/lib/cmake/cccl CMAKE_CUDA_ARCHITECTURES=90 bash ci/check-
 ```
 
 The last command builds and installs static and shared configurations, builds
-installed consumers, and runs the framing check. The swap API probe is compiled
+installed consumers, and runs the framing and NVRTC compilation checks. The swap API probe is compiled
 and linked without being executed or contacting a server. See
 [CONTRIBUTING.md](CONTRIBUTING.md) and [DEPENDENCIES.md](DEPENDENCIES.md).
 
